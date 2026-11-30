@@ -1,0 +1,26 @@
+
+# macOS
+.DS_Store
+
+# Compiled files
+*.o
+*.out
+*.exe
+*.so
+*.dylib
+*.dSYM/
+
+# Database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Test executables
+/test_db
+
+# Build directories
+build/
+
+# Logs
+*.log
