@@ -4,6 +4,7 @@
 #include <sys/socket.h>
 #include "common.h"
 
+// TCP framing
 int send_all(int fd, const void *buf, size_t len)
 {
     const uint8_t *p = buf;
@@ -64,4 +65,35 @@ frame_status_t frame_buf_pop(frame_buf_t *fb, char *out, size_t out_cap, size_t 
     memmove(fb->buf, fb->buf + used, fb->len - used);
     fb->len -= used;
     return FRAME_OK;
+}
+
+// Message Payload
+size_t escape_value(const char *in, char *out, size_t out_cap)
+{
+
+}
+
+size_t unescape_value(const char *in, char *out, size_t out_cap)
+{
+
+}
+
+int msg_encode(const msg_t *m, char *out, size_t out_cap)
+{
+
+}
+
+int msg_decode(const char *payload, size_t len, msg_t *m)
+{
+
+}
+
+int msg_set(msg_t *m, const char *key, const char *val)
+{
+
+}
+
+const char *msg_get(const msg_t *m, const char *key)
+{
+    
 }

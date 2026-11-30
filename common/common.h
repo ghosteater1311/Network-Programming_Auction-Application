@@ -1,7 +1,7 @@
 #ifndef COMMON_H
 #define COMMON_H
 
-/* Shared by client and server. Declarations only: you implement common.c. */
+/* Shared by client and server*/
 
 #include <stddef.h>
 #include <stdint.h>
@@ -33,7 +33,6 @@
 #define CMD_ROOM_LEAVE "ROOM_LEAVE"
 #define CMD_BID       "BID"
 #define CMD_BUY_NOW   "BUY_NOW"
-/* FINAL additions */
 #define CMD_CHANGE_PASS "CHANGE_PASS"
 #define CMD_ROOM_CREATE "ROOM_CREATE"
 #define CMD_ROOM_INFO   "ROOM_INFO"
@@ -53,7 +52,6 @@
 #define EVT_TIME_WARNING "TIME_WARNING"
 #define EVT_ITEM_SOLD    "ITEM_SOLD"
 #define EVT_ITEM_UNSOLD  "ITEM_UNSOLD"
-/* FINAL additions */
 #define EVT_QUEUE_UPDATED "QUEUE_UPDATED"
 #define EVT_KICKED        "KICKED"
 #define EVT_SESSION_ENDED "SESSION_ENDED"
@@ -76,8 +74,6 @@
 #define F_WINNER      "winner"
 #define F_QUEUE       "queue"
 #define F_MSG         "msg"           /* reason in error replies */
-
-/* FINAL additions */
 #define F_NAME         "name"
 #define F_VISIBILITY   "visibility"   /* "public" or "private" */
 #define F_OLD_PASSWORD "old_password"
