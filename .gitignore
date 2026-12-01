@@ -18,6 +18,7 @@
 
 # Test executables
 /test_db
+/test_account
 
 # Build directories
 build/
