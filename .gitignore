@@ -19,6 +19,8 @@
 # Test executables
 /test_db
 /test_account
+/test_room
+
 
 # Build directories
 build/
