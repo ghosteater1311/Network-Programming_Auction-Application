@@ -4,11 +4,16 @@
 
 # Compiled files
 *.o
+*.d
 *.out
 *.exe
 *.so
 *.dylib
 *.dSYM/
+
+# Build directories
+build/
+build-san/
 
 # Database files
 *.db
@@ -21,22 +26,18 @@
 /test_account
 /test_room
 /test_item
+/test_auction
+/test_history
 
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
 
-# Build directories
-build/
+# Python virtual environments
+.venv/
+venv/
 
 # Logs
 *.log
-
-/test_auction
-
-/test_history
-
-build/
-build-san/
-*.o
-*.d
-*.db
-*.log
-
