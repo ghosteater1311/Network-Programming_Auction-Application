@@ -32,3 +32,11 @@ build/
 /test_auction
 
 /test_history
+
+build/
+build-san/
+*.o
+*.d
+*.db
+*.log
+
