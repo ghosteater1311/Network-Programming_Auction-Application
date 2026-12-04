@@ -30,3 +30,5 @@ build/
 *.log
 
 /test_auction
+
+/test_history
