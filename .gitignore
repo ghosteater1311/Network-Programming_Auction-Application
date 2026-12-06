@@ -1,0 +1,43 @@
+
+# macOS
+.DS_Store
+
+# Compiled files
+*.o
+*.d
+*.out
+*.exe
+*.so
+*.dylib
+*.dSYM/
+
+# Build directories
+build/
+build-san/
+
+# Database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Test executables
+/test_db
+/test_account
+/test_room
+/test_item
+/test_auction
+/test_history
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Python virtual environments
+.venv/
+venv/
+
+# Logs
+*.log
