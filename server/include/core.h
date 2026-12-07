@@ -16,8 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "buf.h"
-#include "proto.h"
+#include "common.h"
 
 /* ---- limits and defaults ------------------------------------------------ */
 #define MAX_CLIENTS      1024
@@ -149,7 +148,7 @@ typedef struct {
 /* Any member may be NULL. */
 
 /* ---- dispatcher: registering commands ----------------------------------- */
-typedef void (*cmd_fn)(client_t *c, const msg_t *req);
+typedef void (*cmd_fn)(client_t *c, const msg_view_t *req);
 enum {
     CMD_NEEDS_LOGIN = 1,    /* otherwise the core answers 401 login_required */
     CMD_NEEDS_ROOM  = 2     /* otherwise the core answers 409 not_in_room */
@@ -173,9 +172,9 @@ void dispatch_register(const char *cmd, unsigned flags, cmd_fn fn);
  * Only one reply can be open at a time: do not call reply_begin again before
  * reply_end. If the reply cannot be built (e.g. over 64 KiB) the client gets
  * 500 instead. */
-void reply_ok(client_t *c, const msg_t *req);
-void reply_err(client_t *c, const msg_t *req, int code, const char *msg);
-wr_t reply_begin(client_t *c, const msg_t *req, int code);
+void reply_ok(client_t *c, const msg_view_t *req);
+void reply_err(client_t *c, const msg_view_t *req, int code, const char *msg);
+wr_t reply_begin(client_t *c, const msg_view_t *req, int code);
 int  reply_end(client_t *c, wr_t *w);          /* 0 queued, -1 client gone or failed */
 
 /* ---- events (server -> client, unsolicited) -----------------------------

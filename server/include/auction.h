@@ -72,6 +72,9 @@ int auction_init(void);
 /* Release auction engine resources. */
 void auction_cleanup(void);
 
+/* Reload active auctions from the database after a restart. */
+int auction_recover(int64_t now);
+
 /* Register an auction event callback. */
 void auction_set_event_callback(
     AuctionEventCallback callback

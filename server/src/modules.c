@@ -28,23 +28,23 @@ static void on_auction_event(
 
     switch (event->type) {
         case AUCTION_EVENT_ITEM_STARTED:
-            event_name = "ITEM_STARTED";
+            event_name = EVT_ITEM_STARTED;
             break;
 
         case AUCTION_EVENT_NEW_BID:
-            event_name = "NEW_BID";
+            event_name = EVT_NEW_BID;
             break;
 
         case AUCTION_EVENT_TIME_WARNING:
-            event_name = "TIME_WARNING";
+            event_name = EVT_TIME_WARNING;
             break;
 
         case AUCTION_EVENT_ITEM_SOLD:
-            event_name = "ITEM_SOLD";
+            event_name = EVT_ITEM_SOLD;
             break;
 
         case AUCTION_EVENT_ITEM_UNSOLD:
-            event_name = "ITEM_UNSOLD";
+            event_name = EVT_ITEM_UNSOLD;
             break;
 
         default:
@@ -57,12 +57,12 @@ static void on_auction_event(
     wr_t w = wr_evt(&ev, event_name);
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)event->room_id
     );
 
     wr_kv(
-        &w, "item_id", "%lld",
+        &w, F_ITEM_ID, "%lld",
         (long long)event->item_id
     );
 
@@ -72,17 +72,17 @@ static void on_auction_event(
     );
 
     wr_kv(
-        &w, "amount", "%lld",
+        &w, F_AMOUNT, "%lld",
         (long long)event->amount
     );
 
     wr_kv(
-        &w, "ends_at", "%lld",
+        &w, F_ENDS_AT, "%lld",
         (long long)event->ends_at
     );
 
     wr_kv(
-        &w, "server_time", "%lld",
+        &w, F_SERVER_TIME, "%lld",
         (long long)event->server_time
     );
 
@@ -145,6 +145,16 @@ int modules_init(const char *db_path)
         return -1;
     }
 
+    /* Resume auctions that were running before a restart. */
+    if (auction_recover((int64_t)time(NULL)) != AUCTION_OK) {
+        fprintf(stderr, "[MODULES] Auction recovery failed.\n");
+
+        auction_cleanup();
+        db_close();
+
+        return -1;
+    }
+
     /* Register auction event callback. */
 auction_set_event_callback(on_auction_event);
 
@@ -177,20 +187,47 @@ if (auction_timer_id == 0) {
  * 2. SESSION CLEANUP
  * ============================================= */
 
+static void broadcast_room_member(
+    const char *event_name,
+    int64_t room_id,
+    int64_t user_id,
+    const char *username
+);
+
 static void on_session_end(
     client_t *c,
     session_end_reason why
 )
 {
-    (void)why;
-
     if (c == NULL)
         return;
 
     if (c->user_id > 0 && c->room_id > 0) {
-        room_leave(c->user_id);
+
+        int64_t room_id = c->room_id;
+        int64_t user_id = c->user_id;
+
+        char username[MAX_USERNAME + 1];
+
+        snprintf(
+            username,
+            sizeof(username),
+            "%s",
+            c->username
+        );
+
+        int left = room_leave(user_id) == ROOM_OK;
 
         client_set_room(c, 0);
+
+        if (left && why != END_SHUTDOWN) {
+            broadcast_room_member(
+                EVT_USER_LEFT,
+                room_id,
+                user_id,
+                username
+            );
+        }
     }
 }
 
@@ -255,14 +292,14 @@ static const char *account_error_message(int result)
 
 static void cmd_register(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     const char *username =
-        msg_get(req, "username");
+        msg_view_get(req, F_USERNAME);
 
     const char *password =
-        msg_get(req, "password");
+        msg_view_get(req, F_PASSWORD);
 
     if (client_logged_in(c)) {
         reply_err(c, req, 409, "session_exists");
@@ -302,7 +339,7 @@ static void cmd_register(
         (long long)user_id
     );
 
-    wr_kv(&w, "username", "%s", username);
+    wr_kv(&w, F_USERNAME, "%s", username);
 
     reply_end(c, &w);
 }
@@ -313,14 +350,14 @@ static void cmd_register(
 
 static void cmd_login(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     const char *username =
-        msg_get(req, "username");
+        msg_view_get(req, F_USERNAME);
 
     const char *password =
-        msg_get(req, "password");
+        msg_view_get(req, F_PASSWORD);
 
     if (client_logged_in(c)) {
         reply_err(c, req, 409, "session_exists");
@@ -393,16 +430,23 @@ static void cmd_login(
 
     wr_kv(
         &w,
-        "username",
+        F_USERNAME,
         "%s",
         c->username
     );
 
     wr_kv(
         &w,
-        "token",
+        F_TOKEN,
         "%s",
         c->token
+    );
+
+    wr_kv(
+        &w,
+        F_SERVER_TIME,
+        "%lld",
+        (long long)time(NULL)
     );
 
     reply_end(c, &w);
@@ -414,7 +458,7 @@ static void cmd_login(
 
 static void cmd_logout(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     session_end(c, END_LOGOUT);
@@ -428,14 +472,14 @@ static void cmd_logout(
 
 static void cmd_change_pass(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     const char *old_password =
-        msg_get(req, "old_password");
+        msg_view_get(req, F_OLD_PASSWORD);
 
     const char *new_password =
-        msg_get(req, "new_password");
+        msg_view_get(req, F_NEW_PASSWORD);
 
     if (old_password == NULL ||
         new_password == NULL) {
@@ -497,11 +541,11 @@ static const char *room_error_message(int result)
 
 /* Read a room identifier from a request. */
 static int read_room_id(
-    const msg_t *req,
+    const msg_view_t *req,
     int64_t *room_id
 )
 {
-    if (msg_get_i64(req, "room_id", room_id) < 0)
+    if (msg_view_get_i64(req, F_ROOM_ID, room_id) < 0)
         return 0;
 
     return *room_id > 0;
@@ -522,7 +566,7 @@ static void broadcast_room_member(
     wr_t w = wr_evt(&ev, event_name);
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)room_id
     );
 
@@ -532,7 +576,7 @@ static void broadcast_room_member(
     );
 
     wr_kv(
-        &w, "username", "%s",
+        &w, F_USERNAME, "%s",
         username
     );
 
@@ -548,17 +592,17 @@ static void broadcast_room_member(
 
 static void cmd_room_create(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     const char *name =
-        msg_get(req, "name");
+        msg_view_get(req, F_NAME);
 
     const char *description =
-        msg_get(req, "description");
+        msg_view_get(req, "description");
 
     const char *password =
-        msg_get(req, "password");
+        msg_view_get(req, F_PASSWORD);
 
     if (name == NULL) {
         reply_err(c, req, 400, "missing_name");
@@ -590,7 +634,7 @@ static void cmd_room_create(
     wr_t w = reply_begin(c, req, 200);
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)room_id
     );
 
@@ -603,7 +647,7 @@ static void cmd_room_create(
 
 static void cmd_room_list(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     Room rooms[MODULE_ROOM_LIST_LIMIT];
@@ -627,7 +671,7 @@ static void cmd_room_list(
 
     wr_t w = reply_begin(c, req, 200);
 
-    wr_kv(&w, "count", "%d", count);
+    wr_kv(&w, F_COUNT, "%d", count);
 
     for (int i = 0; i < count; i++) {
 
@@ -690,7 +734,7 @@ static void cmd_room_list(
 
 static void cmd_room_info(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t room_id;
@@ -719,11 +763,11 @@ static void cmd_room_info(
     wr_t w = reply_begin(c, req, 200);
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)room.id
     );
 
-    wr_kv(&w, "name", "%s", room.name);
+    wr_kv(&w, F_NAME, "%s", room.name);
 
     wr_kv(
         &w, "description", "%s",
@@ -764,7 +808,7 @@ static void cmd_room_info(
 
 static void cmd_room_join(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t room_id;
@@ -780,7 +824,7 @@ static void cmd_room_join(
     }
 
     const char *password =
-        msg_get(req, "password");
+        msg_view_get(req, F_PASSWORD);
 
     int result = room_join(
         c->user_id,
@@ -803,14 +847,14 @@ static void cmd_room_join(
     wr_t w = reply_begin(c, req, 200);
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)room_id
     );
 
     reply_end(c, &w);
 
     broadcast_room_member(
-        "USER_JOINED",
+        EVT_USER_JOINED,
         room_id,
         c->user_id,
         c->username
@@ -823,7 +867,7 @@ static void cmd_room_join(
 
 static void cmd_room_leave(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t room_id = c->room_id;
@@ -850,7 +894,7 @@ static void cmd_room_leave(
     reply_ok(c, req);
 
     broadcast_room_member(
-        "USER_LEFT",
+        EVT_USER_LEFT,
         room_id,
         c->user_id,
         c->username
@@ -863,12 +907,12 @@ static void cmd_room_leave(
 
 static void cmd_room_kick(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t target_user_id;
 
-    if (msg_get_i64(
+    if (msg_view_get_i64(
             req,
             "target_user_id",
             &target_user_id
@@ -924,10 +968,10 @@ static void cmd_room_kick(
 
         buf_init(&ev, 0);
 
-        wr_t w = wr_evt(&ev, "KICKED");
+        wr_t w = wr_evt(&ev, EVT_KICKED);
 
         wr_kv(
-            &w, "room_id", "%lld",
+            &w, F_ROOM_ID, "%lld",
             (long long)room_id
         );
 
@@ -940,7 +984,7 @@ static void cmd_room_kick(
     reply_ok(c, req);
 
     broadcast_room_member(
-        "USER_LEFT",
+        EVT_USER_LEFT,
         room_id,
         target_user_id,
         username
@@ -988,15 +1032,15 @@ static void broadcast_queue_updated(
 
     buf_init(&ev, 0);
 
-    wr_t w = wr_evt(&ev, "QUEUE_UPDATED");
+    wr_t w = wr_evt(&ev, EVT_QUEUE_UPDATED);
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)room_id
     );
 
     wr_kv(
-        &w, "item_id", "%lld",
+        &w, F_ITEM_ID, "%lld",
         (long long)item_id
     );
 
@@ -1014,14 +1058,14 @@ static void broadcast_queue_updated(
 
 static void cmd_item_create(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     const char *name =
-        msg_get(req, "name");
+        msg_view_get(req, F_NAME);
 
     const char *description =
-        msg_get(req, "description");
+        msg_view_get(req, "description");
 
     int64_t start_price;
     int64_t buy_now_price;
@@ -1030,22 +1074,22 @@ static void cmd_item_create(
 
     if (name == NULL ||
 
-        msg_get_i64(
-            req, "start_price",
+        msg_view_get_i64(
+            req, F_START_PRICE,
             &start_price
         ) < 0 ||
 
-        msg_get_i64(
+        msg_view_get_i64(
             req, "buy_now_price",
             &buy_now_price
         ) < 0 ||
 
-        msg_get_i64(
+        msg_view_get_i64(
             req, "duration_sec",
             &duration_sec
         ) < 0 ||
 
-        msg_get_i64(
+        msg_view_get_i64(
             req, "scheduled_start",
             &scheduled_start
         ) < 0) {
@@ -1099,12 +1143,12 @@ static void cmd_item_create(
     wr_t w = reply_begin(c, req, 200);
 
     wr_kv(
-        &w, "item_id", "%lld",
+        &w, F_ITEM_ID, "%lld",
         (long long)item_id
     );
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)room_id
     );
 
@@ -1125,13 +1169,13 @@ static void cmd_item_create(
 
 static void cmd_item_delete(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t item_id;
 
-    if (msg_get_i64(
-            req, "item_id",
+    if (msg_view_get_i64(
+            req, F_ITEM_ID,
             &item_id
         ) < 0 || item_id <= 0) {
 
@@ -1305,12 +1349,12 @@ static void write_item_summary(
 
 static void cmd_item_list(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t room_id = c->room_id;
 
-    if (msg_get(req, "room_id") != NULL) {
+    if (msg_view_get(req, F_ROOM_ID) != NULL) {
 
         if (!read_room_id(req, &room_id)) {
             reply_err(
@@ -1331,8 +1375,33 @@ static void cmd_item_list(
         return;
     }
 
+    Room room;
+
+    int room_result = room_get_info(room_id, &room);
+
+    if (room_result == ROOM_NOT_FOUND) {
+        reply_err(
+            c, req, 404,
+            "item_or_room_not_found"
+        );
+
+        return;
+    }
+
+    if (room_result != ROOM_OK) {
+        reply_err(c, req, 500, "internal_error");
+        return;
+    }
+
+    if (room.is_private &&
+        !room_is_member(c->user_id, room_id)) {
+
+        reply_err(c, req, 403, "item_access_denied");
+        return;
+    }
+
     const char *filter =
-        msg_get(req, "status");
+        msg_view_get(req, "status");
 
     if (filter == NULL)
         filter = "all";
@@ -1361,11 +1430,11 @@ static void cmd_item_list(
     wr_t w = reply_begin(c, req, 200);
 
     wr_kv(
-        &w, "room_id", "%lld",
+        &w, F_ROOM_ID, "%lld",
         (long long)room_id
     );
 
-    wr_kv(&w, "count", "%d", count);
+    wr_kv(&w, F_COUNT, "%d", count);
 
     for (int i = 0; i < count; i++) {
         write_item_summary(
@@ -1384,22 +1453,22 @@ static void cmd_item_list(
 
 static void cmd_item_search(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     const char *keyword =
-        msg_get(req, "q");
+        msg_view_get(req, "q");
 
     const char *status =
-        msg_get(req, "status");
+        msg_view_get(req, "status");
 
     int64_t from_time = 0;
     int64_t to_time = 0;
 
-    if (msg_get(req, "from") != NULL &&
+    if (msg_view_get(req, F_FROM) != NULL &&
 
-        msg_get_i64(
-            req, "from",
+        msg_view_get_i64(
+            req, F_FROM,
             &from_time
         ) < 0) {
 
@@ -1411,10 +1480,10 @@ static void cmd_item_search(
         return;
     }
 
-    if (msg_get(req, "to") != NULL &&
+    if (msg_view_get(req, F_TO) != NULL &&
 
-        msg_get_i64(
-            req, "to",
+        msg_view_get_i64(
+            req, F_TO,
             &to_time
         ) < 0) {
 
@@ -1437,6 +1506,7 @@ static void cmd_item_search(
     int count = 0;
 
     int result = item_search(
+        c->room_id,
         keyword,
         from_time,
         to_time,
@@ -1457,7 +1527,7 @@ static void cmd_item_search(
 
     wr_t w = reply_begin(c, req, 200);
 
-    wr_kv(&w, "count", "%d", count);
+    wr_kv(&w, F_COUNT, "%d", count);
 
     for (int i = 0; i < count; i++) {
         write_item_summary(
@@ -1504,15 +1574,15 @@ static const char *auction_error_message(int result)
 
 static void cmd_bid(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t item_id;
     int64_t amount;
 
     if (
-        msg_get_i64(req, "item_id", &item_id) < 0 ||
-        msg_get_i64(req, "amount", &amount) < 0 ||
+        msg_view_get_i64(req, F_ITEM_ID, &item_id) < 0 ||
+        msg_view_get_i64(req, F_AMOUNT, &amount) < 0 ||
         item_id <= 0 ||
         amount <= 0
     ) {
@@ -1566,13 +1636,13 @@ static void cmd_bid(
 
 static void cmd_buy_now(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     int64_t item_id;
 
     if (
-        msg_get_i64(req, "item_id", &item_id) < 0 ||
+        msg_view_get_i64(req, F_ITEM_ID, &item_id) < 0 ||
         item_id <= 0
     ) {
         reply_err(
@@ -1624,10 +1694,10 @@ static void cmd_buy_now(
 
 static void cmd_history(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
-    const char *filter = msg_get(req, "filter");
+    const char *filter = msg_view_get(req, "filter");
 
     if (filter == NULL)
         filter = "all";
@@ -1656,7 +1726,7 @@ static void cmd_history(
 
     wr_t w = reply_begin(c, req, 200);
 
-    wr_kv(&w, "count", "%d", count);
+    wr_kv(&w, F_COUNT, "%d", count);
 
     for (int i = 0; i < count; i++) {
         char key[64];
@@ -1712,7 +1782,7 @@ static void cmd_history(
 
 static void cmd_stats(
     client_t *c,
-    const msg_t *req
+    const msg_view_t *req
 )
 {
     UserStats stats = {0};
@@ -1782,21 +1852,21 @@ void modules_register(void)
     /* Account commands. */
 
     dispatch_register(
-        "REGISTER", 0, cmd_register
+        CMD_REGISTER, 0, cmd_register
     );
 
     dispatch_register(
-        "LOGIN", 0, cmd_login
+        CMD_LOGIN, 0, cmd_login
     );
 
     dispatch_register(
-        "LOGOUT",
+        CMD_LOGOUT,
         CMD_NEEDS_LOGIN,
         cmd_logout
     );
 
     dispatch_register(
-        "CHANGE_PASS",
+        CMD_CHANGE_PASS,
         CMD_NEEDS_LOGIN,
         cmd_change_pass
     );
@@ -1804,37 +1874,37 @@ void modules_register(void)
     /* Room commands. */
 
     dispatch_register(
-        "ROOM_CREATE",
+        CMD_ROOM_CREATE,
         CMD_NEEDS_LOGIN,
         cmd_room_create
     );
 
     dispatch_register(
-        "ROOM_LIST",
+        CMD_ROOM_LIST,
         CMD_NEEDS_LOGIN,
         cmd_room_list
     );
 
     dispatch_register(
-        "ROOM_INFO",
+        CMD_ROOM_INFO,
         CMD_NEEDS_LOGIN,
         cmd_room_info
     );
 
     dispatch_register(
-        "ROOM_JOIN",
+        CMD_ROOM_JOIN,
         CMD_NEEDS_LOGIN,
         cmd_room_join
     );
 
     dispatch_register(
-        "ROOM_LEAVE",
+        CMD_ROOM_LEAVE,
         CMD_NEEDS_LOGIN | CMD_NEEDS_ROOM,
         cmd_room_leave
     );
 
     dispatch_register(
-        "ROOM_KICK",
+        CMD_ROOM_KICK,
         CMD_NEEDS_LOGIN | CMD_NEEDS_ROOM,
         cmd_room_kick
     );
@@ -1844,25 +1914,25 @@ void modules_register(void)
     /* Item commands. */
 
     dispatch_register(
-        "ITEM_CREATE",
+        CMD_ITEM_CREATE,
         CMD_NEEDS_LOGIN | CMD_NEEDS_ROOM,
         cmd_item_create
     );
 
     dispatch_register(
-        "ITEM_DELETE",
+        CMD_ITEM_DELETE,
         CMD_NEEDS_LOGIN,
         cmd_item_delete
     );
 
     dispatch_register(
-        "ITEM_LIST",
+        CMD_ITEM_LIST,
         CMD_NEEDS_LOGIN,
         cmd_item_list
     );
 
         dispatch_register(
-        "ITEM_SEARCH",
+        CMD_ITEM_SEARCH,
         CMD_NEEDS_LOGIN,
         cmd_item_search
     );
@@ -1870,13 +1940,13 @@ void modules_register(void)
     /* Auction commands. */
 
     dispatch_register(
-        "BID",
+        CMD_BID,
         CMD_NEEDS_LOGIN | CMD_NEEDS_ROOM,
         cmd_bid
     );
 
     dispatch_register(
-        "BUY_NOW",
+        CMD_BUY_NOW,
         CMD_NEEDS_LOGIN | CMD_NEEDS_ROOM,
         cmd_buy_now
     );
@@ -1884,13 +1954,13 @@ void modules_register(void)
         /* History commands. */
 
     dispatch_register(
-        "HISTORY",
+        CMD_HISTORY,
         CMD_NEEDS_LOGIN,
         cmd_history
     );
 
     dispatch_register(
-        "STATS",
+        CMD_STATS,
         CMD_NEEDS_LOGIN,
         cmd_stats
     );

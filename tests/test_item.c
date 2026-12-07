@@ -275,6 +275,7 @@ int main(void)
 
     /* Test 16: Search by item name. */
     assert(item_search(
+        room_id,
         "MacBook",
         now,
         now + 300,
@@ -291,6 +292,7 @@ int main(void)
 
     /* Test 17: Search by description. */
     assert(item_search(
+        room_id,
         "smartphone",
         now,
         now + 300,
@@ -307,6 +309,7 @@ int main(void)
 
     /* Test 18: Search by scheduled time. */
     assert(item_search(
+        room_id,
         "Apple",
         now + 100,
         now + 150,
@@ -323,6 +326,7 @@ int main(void)
 
     /* Test 19: Search without matching items. */
     assert(item_search(
+        room_id,
         "UnknownProduct",
         now,
         now + 300,
@@ -413,11 +417,75 @@ int main(void)
 
     printf("[PASS] 25 Owner deletes room item\n");
 
+    /* Test 26: Private-room items stay hidden from non-members. */
+    int64_t private_room_id = 0;
+    int64_t private_item_id = 0;
+
+    assert(room_create(
+        owner_id,
+        "Private Auction",
+        "Private room for search visibility",
+        "secret",
+        &private_room_id
+    ) == ROOM_OK);
+
+    assert(room_leave(seller_id) == ROOM_OK);
+
+    assert(room_join(
+        seller_id,
+        private_room_id,
+        "secret"
+    ) == ROOM_OK);
+
+    assert(item_create(
+        seller_id,
+        private_room_id,
+        "Secret Item",
+        "Hidden from non-members",
+        100000,
+        400000,
+        120,
+        now + 300,
+        &private_item_id
+    ) == ITEM_OK);
+
+    assert(item_search(
+        room_id,
+        "Secret",
+        0,
+        0,
+        "all",
+        items,
+        20,
+        &count
+    ) == ITEM_OK);
+
+    assert(count == 0);
+
+    printf("[PASS] 26 Hide private-room items from non-members\n");
+
+    /* Test 27: Members can search their own private room. */
+    assert(item_search(
+        private_room_id,
+        "Secret",
+        0,
+        0,
+        "all",
+        items,
+        20,
+        &count
+    ) == ITEM_OK);
+
+    assert(count == 1);
+    assert(items[0].id == private_item_id);
+
+    printf("[PASS] 27 Include private-room items for members\n");
+
     /* Clean up. */
     db_close();
 
     printf("\n==============================\n");
-    printf("ALL 25 ITEM TESTS PASSED\n");
+    printf("ALL 27 ITEM TESTS PASSED\n");
     printf("==============================\n");
 
     return 0;

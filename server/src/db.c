@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define MAX_SCHEMA_SIZE (1024 * 1024)
 
@@ -116,6 +117,46 @@ int db_exec(const char *sql)
 }
 
 /* =============================================
+ * Upgrade databases created before a column existed
+ * ============================================= */
+
+static int db_migrate_schema(void)
+{
+    sqlite3_stmt *stmt = NULL;
+
+    if (sqlite3_prepare_v2(
+            g_db,
+            "PRAGMA table_info(items);",
+            -1,
+            &stmt,
+            NULL
+        ) != SQLITE_OK)
+        return -1;
+
+    int has_ends_at = 0;
+
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const unsigned char *name =
+            sqlite3_column_text(stmt, 1);
+
+        if (name != NULL &&
+            strcmp((const char *)name, "ends_at") == 0) {
+
+            has_ends_at = 1;
+            break;
+        }
+    }
+
+    sqlite3_finalize(stmt);
+
+    if (!has_ends_at &&
+        db_exec("ALTER TABLE items ADD COLUMN ends_at INTEGER;") != 0)
+        return -1;
+
+    return 0;
+}
+
+/* =============================================
  * Initialize database schema
  * ============================================= */
 
@@ -184,6 +225,9 @@ int db_init_schema(const char *schema_path)
 
         return -1;
     }
+
+    if (db_migrate_schema() != 0)
+        return -1;
 
     printf("[DB] Schema initialized successfully.\n");
 

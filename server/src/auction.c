@@ -16,6 +16,19 @@ typedef struct AuctionNode {
     struct AuctionNode *next;
 } AuctionNode;
 
+/* Row read while rebuilding active auctions after a restart. */
+typedef struct {
+    int64_t item_id;
+    int64_t room_id;
+    int64_t seller_id;
+    int64_t start_price;
+    int64_t buy_now_price;
+    int64_t current_price;
+    int64_t started_at;
+    int64_t ends_at;
+    int64_t winner_id;
+} RecoveredAuction;
+
 /* Head of the active auction linked list. */
 static AuctionNode *g_auctions = NULL;
 
@@ -39,6 +52,240 @@ int auction_init(void)
     g_initialized = 1;
 
     return AUCTION_OK;
+}
+
+/* Close an auction that expired while the server was stopped. */
+static int recover_expired_auction(
+    int64_t item_id,
+    int64_t winner_id,
+    int64_t current_price,
+    int64_t ended_at
+)
+{
+    sqlite3 *db = db_get();
+
+    if (db == NULL)
+        return AUCTION_ERROR;
+
+    if (db_begin() != 0)
+        return AUCTION_ERROR;
+
+    const char *sql =
+        "UPDATE items "
+        "SET status = ?, "
+        "winner_id = ?, "
+        "final_price = ?, "
+        "ended_at = ? "
+        "WHERE id = ? "
+        "AND status = 'ACTIVE';";
+
+    sqlite3_stmt *stmt = NULL;
+
+    if (sqlite3_prepare_v2(
+            db, sql, -1, &stmt, NULL
+        ) != SQLITE_OK) {
+
+        db_rollback();
+        return AUCTION_ERROR;
+    }
+
+    int sold = winner_id > 0;
+
+    if (sqlite3_bind_text(
+            stmt, 1,
+            sold ? "SOLD" : "UNSOLD",
+            -1, SQLITE_STATIC
+        ) != SQLITE_OK ||
+
+        (sold
+            ? sqlite3_bind_int64(stmt, 2, winner_id)
+            : sqlite3_bind_null(stmt, 2)
+        ) != SQLITE_OK ||
+
+        (sold
+            ? sqlite3_bind_int64(stmt, 3, current_price)
+            : sqlite3_bind_null(stmt, 3)
+        ) != SQLITE_OK ||
+
+        sqlite3_bind_int64(
+            stmt, 4, ended_at
+        ) != SQLITE_OK ||
+
+        sqlite3_bind_int64(
+            stmt, 5, item_id
+        ) != SQLITE_OK) {
+
+        sqlite3_finalize(stmt);
+        db_rollback();
+
+        return AUCTION_ERROR;
+    }
+
+    int rc = sqlite3_step(stmt);
+
+    sqlite3_finalize(stmt);
+
+    if (rc != SQLITE_DONE ||
+        sqlite3_changes(db) != 1) {
+
+        db_rollback();
+        return AUCTION_ERROR;
+    }
+
+    if (db_commit() != 0) {
+        db_rollback();
+        return AUCTION_ERROR;
+    }
+
+    return AUCTION_OK;
+}
+
+/* Reload active auctions from the database after a restart. */
+int auction_recover(int64_t now)
+{
+    if (now <= 0)
+        return AUCTION_BAD_REQUEST;
+
+    if (!g_initialized)
+        return AUCTION_ERROR;
+
+    sqlite3 *db = db_get();
+
+    if (db == NULL)
+        return AUCTION_ERROR;
+
+    /* Read every auction that was still running when the server stopped. */
+    const char *sql =
+        "SELECT id, room_id, seller_id, "
+        "start_price, buy_now_price, current_price, "
+        "started_at, "
+        "COALESCE(ends_at, started_at + duration_sec), "
+        "COALESCE(winner_id, 0) "
+        "FROM items "
+        "WHERE status = 'ACTIVE' "
+        "ORDER BY id ASC;";
+
+    sqlite3_stmt *stmt = NULL;
+
+    if (sqlite3_prepare_v2(
+            db, sql, -1, &stmt, NULL
+        ) != SQLITE_OK)
+        return AUCTION_ERROR;
+
+    RecoveredAuction *rows = NULL;
+
+    size_t count = 0;
+    size_t capacity = 0;
+
+    int rc;
+
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+
+        if (count == capacity) {
+
+            size_t next_capacity =
+                capacity == 0 ? 16 : capacity * 2;
+
+            RecoveredAuction *grown = realloc(
+                rows,
+                next_capacity * sizeof(*rows)
+            );
+
+            if (grown == NULL) {
+                free(rows);
+                sqlite3_finalize(stmt);
+
+                return AUCTION_ERROR;
+            }
+
+            rows = grown;
+            capacity = next_capacity;
+        }
+
+        RecoveredAuction *row = &rows[count++];
+
+        row->item_id = sqlite3_column_int64(stmt, 0);
+        row->room_id = sqlite3_column_int64(stmt, 1);
+        row->seller_id = sqlite3_column_int64(stmt, 2);
+        row->start_price = sqlite3_column_int64(stmt, 3);
+        row->buy_now_price = sqlite3_column_int64(stmt, 4);
+        row->current_price = sqlite3_column_int64(stmt, 5);
+        row->started_at = sqlite3_column_int64(stmt, 6);
+        row->ends_at = sqlite3_column_int64(stmt, 7);
+        row->winner_id = sqlite3_column_int64(stmt, 8);
+    }
+
+    sqlite3_finalize(stmt);
+
+    if (rc != SQLITE_DONE) {
+        free(rows);
+        return AUCTION_ERROR;
+    }
+
+    /* Finalize expired auctions, resume the rest in memory. */
+    int result = AUCTION_OK;
+
+    for (size_t i = 0; i < count; i++) {
+
+        RecoveredAuction *row = &rows[i];
+
+        if (row->started_at <= 0 ||
+            row->ends_at <= 0) {
+
+            result = recover_expired_auction(
+                row->item_id,
+                0,
+                row->current_price,
+                now
+            );
+        }
+        else if (now >= row->ends_at) {
+
+            result = recover_expired_auction(
+                row->item_id,
+                row->winner_id,
+                row->current_price,
+                row->ends_at
+            );
+        }
+        else {
+            AuctionNode *node = calloc(
+                1,
+                sizeof(AuctionNode)
+            );
+
+            if (node == NULL) {
+                result = AUCTION_ERROR;
+            }
+            else {
+                node->auction.room_id = row->room_id;
+                node->auction.item_id = row->item_id;
+                node->auction.seller_id = row->seller_id;
+
+                node->auction.start_price = row->start_price;
+                node->auction.current_price = row->current_price;
+                node->auction.buy_now_price = row->buy_now_price;
+
+                node->auction.highest_bidder_id =
+                    row->winner_id;
+
+                node->auction.started_at = row->started_at;
+                node->auction.ends_at = row->ends_at;
+
+                node->auction.warning_sent = 0;
+
+                node->next = g_auctions;
+                g_auctions = node;
+            }
+        }
+
+        if (result != AUCTION_OK)
+            break;
+    }
+
+    free(rows);
+
+    return result;
 }
 
 /* Release all auction engine resources. */
@@ -183,6 +430,7 @@ int auction_start_next(
         "SET status = 'ACTIVE', "
         "current_price = start_price, "
         "started_at = ?, "
+        "ends_at = ?, "
         "winner_id = NULL, "
         "ended_at = NULL, "
         "final_price = NULL "
@@ -207,7 +455,11 @@ int auction_start_next(
         ) != SQLITE_OK ||
 
         sqlite3_bind_int64(
-            stmt, 2, item.id
+            stmt, 2, node->auction.ends_at
+        ) != SQLITE_OK ||
+
+        sqlite3_bind_int64(
+            stmt, 3, item.id
         ) != SQLITE_OK) {
 
         sqlite3_finalize(stmt);
@@ -366,7 +618,8 @@ int auction_bid(
     const char *update_sql =
         "UPDATE items "
         "SET current_price = ?, "
-        "winner_id = ? "
+        "winner_id = ?, "
+        "ends_at = ? "
         "WHERE id = ? "
         "AND status = 'ACTIVE' "
         "AND current_price = ?;";
@@ -385,10 +638,12 @@ int auction_bid(
             != SQLITE_OK ||
         sqlite3_bind_int64(stmt, 2, user_id)
             != SQLITE_OK ||
-        sqlite3_bind_int64(stmt, 3, item_id)
+        sqlite3_bind_int64(stmt, 3, new_ends_at)
+            != SQLITE_OK ||
+        sqlite3_bind_int64(stmt, 4, item_id)
             != SQLITE_OK ||
         sqlite3_bind_int64(
-            stmt, 4, auction->current_price
+            stmt, 5, auction->current_price
         ) != SQLITE_OK)
         goto fail;
 

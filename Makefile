@@ -6,12 +6,12 @@ SAN     ?= 0
 CLIENTS ?= 50
 
 ifeq ($(SAN),1)
-BUILD := build-san
+BUILD ?= build-san
 SANFLAGS := -fsanitize=address,undefined \
             -fno-sanitize-recover=undefined \
             -fno-omit-frame-pointer
 else
-BUILD := build
+BUILD ?= build
 SANFLAGS :=
 endif
 
@@ -25,8 +25,11 @@ LDFLAGS += $(SANFLAGS)
 LDLIBS  += -lsqlite3 -lcrypto
 
 # Common modules
-COMMON_SRC := $(wildcard common/*.c)
+COMMON_SRC := common/common.c
 COMMON_OBJ := $(COMMON_SRC:%.c=$(BUILD)/%.o)
+
+# Terminal client
+CLIENT_OBJ := $(BUILD)/client/client.o $(BUILD)/client/gui/cli.o
 
 # Real server
 SERVER_SRC := $(wildcard server/src/*.c)
@@ -58,10 +61,16 @@ BUSINESS_TEST_BIN := \
     $(BUSINESS_TEST_SRC:tests/%.c=$(BUILD)/%)
 
 .PHONY: all test unit unit-business itest \
-        itest-stub stress stress100 clean
+        itest-stub itest-client itest-ui itest-qt itest-regression \
+        client stress stress100 clean
 
 # Default target
 all: $(BUILD)/auction_server
+
+client: $(BUILD)/auction_client
+
+$(BUILD)/auction_client: $(CLIENT_OBJ) $(COMMON_OBJ)
+	$(CC) $^ -o $@ $(LDFLAGS)
 
 # Compile source files
 $(BUILD)/%.o: %.c
@@ -102,6 +111,21 @@ unit-business: $(BUSINESS_TEST_BIN)
 itest: $(BUILD)/auction_server
 	python3 tests/integration/real_integration_test.py $(BUILD)/auction_server
 
+itest-client: $(BUILD)/auction_server $(BUILD)/auction_client
+	python3 tests/integration/client_integration_test.py $^
+
+# Python GUI transport (no display needed)
+itest-ui: $(BUILD)/auction_server
+	python3 tests/integration/ui_integration_test.py $(BUILD)/auction_server
+
+# PySide6 window (offscreen; skips when PySide6 is not installed)
+itest-qt: $(BUILD)/auction_server
+	python3 tests/integration/qt_gui_test.py $(BUILD)/auction_server
+
+# Private-room visibility, USER_LEFT and restart recovery
+itest-regression: $(BUILD)/auction_server
+	python3 tests/integration/regression_test.py $(BUILD)/auction_server
+
 # Original stub integration tests
 itest-stub: $(BUILD)/auction_server_stub
 	python3 tests/integration/integration_test.py $(BUILD)/auction_server_stub
@@ -113,8 +137,10 @@ stress: $(BUILD)/auction_server
 stress100: $(BUILD)/auction_server
 	python3 -u tools/stress_test.py $(BUILD)/auction_server 100
 
-# Main test suite
-test: unit unit-business itest
+# Main test suite: shared core, business logic, server core (stub),
+# real server integration, C client core, GUI transport/window and
+# regression coverage for the fixed defects.
+test: unit unit-business itest-stub itest itest-client itest-ui itest-qt itest-regression
 
 # Remove generated build files
 clean:

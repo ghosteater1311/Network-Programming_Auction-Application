@@ -9,14 +9,15 @@
  */
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
-#include "frame.h"
+#include "common.h"
 #include "internal.h"
 
 #define MAX_CMDS 128
 
 typedef struct {
-    char     name[MSG_MAX_NAME];
+    char     name[MAX_NAME];
     unsigned flags;
     cmd_fn   fn;
 } cmd_entry;
@@ -36,7 +37,7 @@ void dispatch_register(const char *cmd, unsigned flags, cmd_fn fn)
     if (!cmd || !fn)
         fatal_registration("null", cmd);
     size_t n = strlen(cmd);
-    if (n == 0 || n >= MSG_MAX_NAME)
+    if (n == 0 || n >= MAX_NAME)
         fatal_registration("bad_length", cmd);
     for (size_t i = 0; i < n; i++)
         if (!((cmd[i] >= 'A' && cmd[i] <= 'Z') || (cmd[i] >= '0' && cmd[i] <= '9') || cmd[i] == '_'))
@@ -56,7 +57,7 @@ void dispatch_register(const char *cmd, unsigned flags, cmd_fn fn)
 
 /* ---- replies ------------------------------------------------------------ */
 
-wr_t reply_begin(client_t *c, const msg_t *req, int code)
+wr_t reply_begin(client_t *c, const msg_view_t *req, int code)
 {
     buf_clear(&g_rbuf);                  /* built here, copied to the client at reply_end, so   */
     c->pending_code = code;              /* events sent in between cannot land inside the frame */
@@ -81,14 +82,14 @@ int reply_end(client_t *c, wr_t *w)
     return rc;
 }
 
-void reply_err(client_t *c, const msg_t *req, int code, const char *msg)
+void reply_err(client_t *c, const msg_view_t *req, int code, const char *msg)
 {
     wr_t w = reply_begin(c, req, code);
-    wr_kv(&w, "msg", "%s", msg);
+    wr_kv(&w, F_MSG, "%s", msg);
     reply_end(c, &w);
 }
 
-void reply_ok(client_t *c, const msg_t *req)
+void reply_ok(client_t *c, const msg_view_t *req)
 {
     wr_t w = reply_begin(c, req, 200);
     reply_end(c, &w);
@@ -145,10 +146,10 @@ int evt_send_all(const buf_t *ev, uint64_t except_client_id)
 
 /* ---- dispatching -------------------------------------------------------- */
 
-static void cmd_ping(client_t *c, const msg_t *req)
+static void cmd_ping(client_t *c, const msg_view_t *req)
 {
     wr_t w = reply_begin(c, req, 200);
-    wr_kv(&w, "server_time", "%lld", (long long)now_epoch_ms());    /* ms since 1970 */
+    wr_kv(&w, F_SERVER_TIME, "%lld", (long long)time(NULL));    /* epoch seconds */
     reply_end(c, &w);
 }
 
@@ -156,7 +157,7 @@ void dispatch_init(void)
 {
     buf_init(&g_rbuf, 0);
     g_ncmds = 0;
-    dispatch_register("PING", 0, cmd_ping);
+    dispatch_register(CMD_PING, 0, cmd_ping);
 }
 
 void dispatch_shutdown(void)
@@ -176,14 +177,14 @@ static void log_request(const client_t *c, const char *cmd, uint32_t seq, int co
 {
     char u[MAX_USERNAME + 1];
     log_clean(u, sizeof u, c->user_id ? c->username : "-");
-    log_level lvl = code >= 500 ? LOG_ERROR : strcmp(cmd, "PING") == 0 ? LOG_DEBUG : LOG_INFO;
+    log_level lvl = code >= 500 ? LOG_ERROR : strcmp(cmd, CMD_PING) == 0 ? LOG_DEBUG : LOG_INFO;
     log_write(lvl, "req", "cid=%llu user=%s cmd=%s seq=%u code=%d dur_us=%lld",
               (unsigned long long)c->id, u, cmd, seq, code, (long long)dur_us);
 }
 
 void dispatch_frame(client_t *c, uint8_t *payload, size_t plen)
 {
-    msg_t m;
+    msg_view_t m;
     int rc = proto_parse(&m, payload, plen);
     int64_t t0 = now_mono_us();
 
@@ -191,8 +192,8 @@ void dispatch_frame(client_t *c, uint8_t *payload, size_t plen)
     c->last_code = 0;
     c->cur_seq = m.has_seq ? m.seq : 0;
 
-    if (rc != PROTO_OK || m.kind != MSG_REQ) {
-        if (m.kind == MSG_REQ && m.has_seq) {            /* we know whom to answer: stay connected */
+    if (rc != PROTO_OK || m.kind != MSG_CMD) {
+        if (m.kind == MSG_CMD && m.has_seq) {            /* we know whom to answer: stay connected */
             reply_err(c, &m, 400, "bad_request");
             log_request(c, m.name[0] ? m.name : "?", m.seq, 400, now_mono_us() - t0);
         } else {

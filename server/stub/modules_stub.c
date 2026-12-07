@@ -34,10 +34,10 @@ static int64_t user_id_for(const char *name)       /* stable id per name, 1.. */
     return -1;
 }
 
-static void cmd_login(client_t *c, const msg_t *req)
+static void cmd_login(client_t *c, const msg_view_t *req)
 {
-    const char *name = msg_get(req, "username");
-    const char *pass = msg_get(req, "password");
+    const char *name = msg_view_get(req, F_USERNAME);
+    const char *pass = msg_view_get(req, F_PASSWORD);
     if (!name || !pass || !*name || strlen(name) > MAX_USERNAME) {
         reply_err(c, req, 400, "missing_fields");
         return;
@@ -56,37 +56,37 @@ static void cmd_login(client_t *c, const msg_t *req)
     }
     wr_t w = reply_begin(c, req, 200);
     wr_kv(&w, "user_id", "%lld", (long long)c->user_id);
-    wr_kv(&w, "token", "%s", c->token);
+    wr_kv(&w, F_TOKEN, "%s", c->token);
     reply_end(c, &w);
 }
 
-static void cmd_logout(client_t *c, const msg_t *req)
+static void cmd_logout(client_t *c, const msg_view_t *req)
 {
     session_end(c, END_LOGOUT);
     reply_ok(c, req);
 }
 
-static void cmd_whoami(client_t *c, const msg_t *req)
+static void cmd_whoami(client_t *c, const msg_view_t *req)
 {
     wr_t w = reply_begin(c, req, 200);
     wr_kv(&w, "user_id", "%lld", (long long)c->user_id);
-    wr_kv(&w, "username", "%s", c->username);
+    wr_kv(&w, F_USERNAME, "%s", c->username);
     wr_kv(&w, "room", "%lld", (long long)c->room_id);
     reply_end(c, &w);
 }
 
-static void cmd_room_join(client_t *c, const msg_t *req)
+static void cmd_room_join(client_t *c, const msg_view_t *req)
 {
     int64_t room;
-    if (msg_get_i64(req, "room", &room) < 0 || room <= 0) {
+    if (msg_view_get_i64(req, "room", &room) < 0 || room <= 0) {
         reply_err(c, req, 400, "bad_room");
         return;
     }
     client_set_room(c, room);
     buf_t ev;
     buf_init(&ev, 0);
-    wr_t w = wr_evt(&ev, "USER_JOINED");
-    wr_kv(&w, "user", "%s", c->username);
+    wr_t w = wr_evt(&ev, EVT_USER_JOINED);
+    wr_kv(&w, F_USER, "%s", c->username);
     wr_kv(&w, "room", "%lld", (long long)room);
     if (wr_end(&w) == 0)
         evt_send_room(room, &ev, c->id);
@@ -94,18 +94,18 @@ static void cmd_room_join(client_t *c, const msg_t *req)
     reply_ok(c, req);
 }
 
-static void cmd_bid(client_t *c, const msg_t *req)
+static void cmd_bid(client_t *c, const msg_view_t *req)
 {
     int64_t amount;
-    if (msg_get_i64(req, "amount", &amount) < 0 || amount <= 0) {
+    if (msg_view_get_i64(req, F_AMOUNT, &amount) < 0 || amount <= 0) {
         reply_err(c, req, 400, "bad_amount");
         return;
     }
     buf_t ev;
     buf_init(&ev, 0);
-    wr_t w = wr_evt(&ev, "NEW_BID");
-    wr_kv(&w, "user", "%s", c->username);
-    wr_kv(&w, "amount", "%lld", (long long)amount);
+    wr_t w = wr_evt(&ev, EVT_NEW_BID);
+    wr_kv(&w, F_USER, "%s", c->username);
+    wr_kv(&w, F_AMOUNT, "%lld", (long long)amount);
     if (wr_end(&w) == 0)
         evt_send_room(c->room_id, &ev, 0);       /* everyone in the room, the bidder included */
     buf_free(&ev);
@@ -114,9 +114,9 @@ static void cmd_bid(client_t *c, const msg_t *req)
     reply_end(c, &r);
 }
 
-static void cmd_echo(client_t *c, const msg_t *req)
+static void cmd_echo(client_t *c, const msg_view_t *req)
 {
-    const char *t = msg_get(req, "text");
+    const char *t = msg_view_get(req, "text");
     if (!t) {
         reply_err(c, req, 400, "missing_text");
         return;
@@ -127,9 +127,9 @@ static void cmd_echo(client_t *c, const msg_t *req)
     reply_end(c, &w);
 }
 
-static void cmd_noreply(client_t *c, const msg_t *req) { (void)c; (void)req; }
+static void cmd_noreply(client_t *c, const msg_view_t *req) { (void)c; (void)req; }
 
-static void cmd_kickme(client_t *c, const msg_t *req)
+static void cmd_kickme(client_t *c, const msg_view_t *req)
 {
     reply_ok(c, req);
     client_close(c, CLOSE_REQUESTED);
@@ -144,11 +144,11 @@ int modules_init(const char *db_path)
 
 void modules_register(void)
 {
-    dispatch_register("LOGIN", 0, cmd_login);
-    dispatch_register("LOGOUT", CMD_NEEDS_LOGIN, cmd_logout);
+    dispatch_register(CMD_LOGIN, 0, cmd_login);
+    dispatch_register(CMD_LOGOUT, CMD_NEEDS_LOGIN, cmd_logout);
     dispatch_register("WHOAMI", CMD_NEEDS_LOGIN, cmd_whoami);
-    dispatch_register("ROOM_JOIN", CMD_NEEDS_LOGIN, cmd_room_join);
-    dispatch_register("BID", CMD_NEEDS_LOGIN | CMD_NEEDS_ROOM, cmd_bid);
+    dispatch_register(CMD_ROOM_JOIN, CMD_NEEDS_LOGIN, cmd_room_join);
+    dispatch_register(CMD_BID, CMD_NEEDS_LOGIN | CMD_NEEDS_ROOM, cmd_bid);
     dispatch_register("ECHO", 0, cmd_echo);
     dispatch_register("NOREPLY", 0, cmd_noreply);
     dispatch_register("KICKME", 0, cmd_kickme);

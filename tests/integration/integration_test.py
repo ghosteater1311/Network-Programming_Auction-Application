@@ -219,7 +219,7 @@ def test_ping_and_shutdown():
         c = srv.client()
         code, f = c.request("PING")
         assert code == 200
-        assert abs(int(f["server_time"]) - time.time() * 1000) < 5000
+        assert abs(int(f["server_time"]) - time.time()) < 5
         c.close()
     log = srv.log()
     assert re.search(r"INFO  start port=%d" % srv.port, log)

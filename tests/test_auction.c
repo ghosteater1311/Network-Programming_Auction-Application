@@ -354,13 +354,164 @@ int main(void)
 
     printf("[PASS] 26 No remaining deadline\n");
 
+    /* Test 27: Resume an active auction after a restart. */
+    int64_t fourth_item_id = 0;
+
+    assert(item_create(
+        seller_id,
+        room_id,
+        "Resume Item",
+        "Running while the server restarts",
+        100000,
+        500000,
+        120,
+        now + 300,
+        &fourth_item_id
+    ) == ITEM_OK);
+
+    auction_tick(now + 300);
+
+    assert(
+        auction_get_active(room_id, &active)
+        == AUCTION_OK
+    );
+
+    assert(active.item_id == fourth_item_id);
+
+    assert(auction_bid(
+        bidder_id,
+        fourth_item_id,
+        110000,
+        now + 310
+    ) == AUCTION_OK);
+
+    auction_cleanup();
+
+    assert(auction_init() == AUCTION_OK);
+
+    auction_set_event_callback(on_auction_event);
+
+    assert(auction_recover(now + 320) == AUCTION_OK);
+
+    assert(
+        auction_get_active(room_id, &active)
+        == AUCTION_OK
+    );
+
+    assert(active.item_id == fourth_item_id);
+    assert(active.current_price == 110000);
+    assert(active.highest_bidder_id == bidder_id);
+    assert(active.ends_at == now + 420);
+
+    assert(auction_bid(
+        bidder_id,
+        fourth_item_id,
+        120000,
+        now + 325
+    ) == AUCTION_OK);
+
+    printf("[PASS] 27 Resume active auction after restart\n");
+
+    /* Test 28: Finalize an auction that expired while stopped. */
+    int64_t fifth_item_id = 0;
+
+    assert(item_create(
+        seller_id,
+        room_id,
+        "Expired Item",
+        "Ends while the server is down",
+        100000,
+        500000,
+        100,
+        now + 430,
+        &fifth_item_id
+    ) == ITEM_OK);
+
+    auction_tick(now + 420);
+    auction_tick(now + 430);
+
+    assert(
+        auction_get_active(room_id, &active)
+        == AUCTION_OK
+    );
+
+    assert(active.item_id == fifth_item_id);
+
+    assert(auction_bid(
+        bidder_id,
+        fifth_item_id,
+        110000,
+        now + 440
+    ) == AUCTION_OK);
+
+    auction_cleanup();
+
+    assert(auction_init() == AUCTION_OK);
+
+    auction_set_event_callback(on_auction_event);
+
+    assert(auction_recover(now + 540) == AUCTION_OK);
+
+    assert(
+        auction_get_active(room_id, &active)
+        == AUCTION_NOT_FOUND
+    );
+
+    Item recovered;
+
+    assert(item_get_info(
+        fifth_item_id,
+        &recovered
+    ) == ITEM_OK);
+
+    assert(recovered.status == ITEM_SOLD);
+    assert(recovered.winner_id == bidder_id);
+    assert(recovered.final_price == 110000);
+    assert(recovered.ended_at == now + 530);
+
+    printf("[PASS] 28 Finalize auction that expired while stopped\n");
+
+    /* Test 29: Pending items still start after recovery. */
+    int64_t sixth_item_id = 0;
+
+    assert(item_create(
+        seller_id,
+        room_id,
+        "Queued Item",
+        "Starts after the restart",
+        100000,
+        500000,
+        120,
+        now + 600,
+        &sixth_item_id
+    ) == ITEM_OK);
+
+    auction_cleanup();
+
+    assert(auction_init() == AUCTION_OK);
+
+    auction_set_event_callback(on_auction_event);
+
+    assert(auction_recover(now + 550) == AUCTION_OK);
+
+    auction_tick(now + 600);
+
+    assert(
+        auction_get_active(room_id, &active)
+        == AUCTION_OK
+    );
+
+    assert(active.item_id == sixth_item_id);
+
+    printf("[PASS] 29 Start pending items after recovery\n");
+
     /* Release all resources. */
     auction_cleanup();
     db_close();
 
     printf("\n");
     printf("================================\n");
-    printf("ALL 26 AUCTION TESTS PASSED\n");
+    printf("ALL 29 AUCTION TESTS PASSED\n");
     printf("================================\n");
 
     return 0;

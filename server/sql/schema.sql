@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS items (
 
     started_at INTEGER,
 
+    ends_at INTEGER,
+
     ended_at INTEGER,
 
     final_price INTEGER

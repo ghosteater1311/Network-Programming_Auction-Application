@@ -629,8 +629,9 @@ int item_list(
 
     return ITEM_OK;
 }
-/* Search items across all auction rooms. */
+/* Search items the viewer may see across all rooms. */
 int item_search(
+    int64_t viewer_room_id,
     const char *keyword,
     int64_t from_time,
     int64_t to_time,
@@ -642,7 +643,8 @@ int item_search(
 {
     if (items == NULL ||
         count == NULL ||
-        capacity <= 0)
+        capacity <= 0 ||
+        viewer_room_id < 0)
         return ITEM_BAD_REQUEST;
 
     *count = 0;
@@ -683,25 +685,27 @@ int item_search(
 
     const char *sql =
         "SELECT "
-        "id, room_id, seller_id, "
-        "name, description, "
-        "start_price, buy_now_price, "
-        "current_price, duration_sec, "
-        "scheduled_start, created_at, "
-        "status, winner_id, "
-        "started_at, ended_at, final_price "
-        "FROM items "
-        "WHERE status != 'DELETED' "
+        "i.id, i.room_id, i.seller_id, "
+        "i.name, i.description, "
+        "i.start_price, i.buy_now_price, "
+        "i.current_price, i.duration_sec, "
+        "i.scheduled_start, i.created_at, "
+        "i.status, i.winner_id, "
+        "i.started_at, i.ended_at, i.final_price "
+        "FROM items i "
+        "JOIN rooms r ON r.id = i.room_id "
+        "WHERE i.status != 'DELETED' "
+        "AND (r.password_hash IS NULL OR r.id = ?6) "
         "AND ("
         "    ?1 = '' "
-        "    OR instr(lower(name), lower(?1)) > 0 "
-        "    OR instr(lower(description), lower(?1)) > 0"
+        "    OR instr(lower(i.name), lower(?1)) > 0 "
+        "    OR instr(lower(i.description), lower(?1)) > 0"
         ") "
-        "AND (?2 = 0 OR scheduled_start >= ?2) "
-        "AND (?3 = 0 OR scheduled_start <= ?3) "
-        "AND (?4 = '' OR status = ?4) "
-        "ORDER BY scheduled_start ASC, "
-        "created_at ASC, id ASC "
+        "AND (?2 = 0 OR i.scheduled_start >= ?2) "
+        "AND (?3 = 0 OR i.scheduled_start <= ?3) "
+        "AND (?4 = '' OR i.status = ?4) "
+        "ORDER BY i.scheduled_start ASC, "
+        "i.created_at ASC, i.id ASC "
         "LIMIT ?5;";
 
     sqlite3_stmt *stmt = NULL;
@@ -729,6 +733,10 @@ int item_search(
 
         sqlite3_bind_int(
             stmt, 5, capacity
+        ) != SQLITE_OK ||
+
+        sqlite3_bind_int64(
+            stmt, 6, viewer_room_id
         ) != SQLITE_OK) {
 
         sqlite3_finalize(stmt);

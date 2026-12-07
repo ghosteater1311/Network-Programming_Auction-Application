@@ -1,6 +1,6 @@
 #include <string.h>
 
-#include "buf.h"
+#include "common.h"
 #include "check.h"
 
 static void test_basic(void)

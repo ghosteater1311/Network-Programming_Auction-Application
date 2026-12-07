@@ -88,8 +88,9 @@ int item_list(
     int *count
 );
 
-/* Search items across rooms. */
+/* Search visible items across rooms. */
 int item_search(
+    int64_t viewer_room_id,
     const char *keyword,
     int64_t from_time,
     int64_t to_time,

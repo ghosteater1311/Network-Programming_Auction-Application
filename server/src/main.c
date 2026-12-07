@@ -34,7 +34,8 @@ int main(int argc, char **argv)
 {
     core_config_t cfg = { .port = 9000, .db_path = "auction.db", .log_min = LOG_INFO };
 
-    for (int i = 1; i < argc; i++) {
+    int i = 1;
+    while (i < argc) {
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) {
@@ -68,7 +69,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "bad value for %s: %s\n", a, v);
             return 2;
         }
-        i++;
+        i += 2;
     }
     return core_run(&cfg);
 }

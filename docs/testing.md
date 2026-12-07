@@ -1,6 +1,19 @@
 
 # Online Auction System — Testing and Validation
 
+> **Status:** the per-suite counts in sections 4-6 were recorded before the protocol consolidation
+> (the v2 server and its tests were removed). A current run of `make test` on Ubuntu 24.04 / aarch64
+> with GCC 13.3 reports: buf 6,654; frame 35; proto 92,518; timer 44,334 (all 0 failed); 130/130
+> business tests; 30/30 stub integration; 20/20 real-server integration; the C client test passing
+> with 19 core replies plus a full-surface pass (bid, Buy Now, statistics, item deletion, password
+> change, private room with a quoted password); the PySide6 transport test passing (framing, rooms,
+> items, events, trading); the PySide6 window smoke test (offscreen) passing on macOS with PySide6;
+> and 3/3 regression suites (private-room visibility, `USER_LEFT`, restart recovery). That last Qt
+> check is skipped in the Linux image when PySide6 is not installed. Sections 7-8 (stress, Valgrind)
+> are earlier recordings and were not re-run after the consolidation; `make SAN=1 test` was re-run
+> after the defect fixes with no sanitizer diagnostics.
+
+
 ## 1. Overview
 
 This document describes the server-side testing strategy and recorded results for the Online Auction System, a Network Programming capstone project at SoICT, HUST. Testing covers the networking core, business logic, database integrity, protocol integration, concurrent bidding, and memory safety.
@@ -9,15 +22,15 @@ This document describes the server-side testing strategy and recorded results fo
 
 | Component | Configuration |
 |---|---|
-| Operating system | Ubuntu 24.04.5 LTS (Docker) |
+| Operating system | Ubuntu 24.04.5 LTS (Kiri container) |
 | Architecture | ARM64 (aarch64) |
-| Kernel | 6.10.14-linuxkit |
+| Kernel | 6.18.58 |
 | Compiler | GCC 13.3.0 |
 | Language standard | C11 |
 | Python | 3.12.3 |
 | Valgrind | 3.22.0 |
 | Libraries | SQLite3, OpenSSL libcrypto |
-| Working directory | `/app` |
+| Working directory | `/workspace` |
 
 ## 3. Build and Test Instructions
 
@@ -39,7 +52,11 @@ make stress100
 | `make unit-business` | Business logic unit tests |
 | `make itest` | Real server integration tests |
 | `make itest-stub` | Network core integration tests using stub modules |
-| `make test` | Core and business unit tests plus real integration tests |
+| `make itest-client` | Compiled C client against the real server |
+| `make itest-ui` | Python GUI transport against the real server (no display needed) |
+| `make itest-qt` | PySide6 window against the real server, offscreen (skips without PySide6) |
+| `make itest-regression` | Private-room visibility, `USER_LEFT` and restart recovery |
+| `make test` | Core and business unit tests plus real and client integration tests |
 | `make stress` | Stress test with 50 test clients by default |
 | `make stress CLIENTS=100` | Configure the stress client count |
 | `make stress100` | Stress test with 100 test clients |
@@ -68,18 +85,19 @@ Protocol fuzz testing processed 400,000 inputs: 33,150 accepted and 366,850 reje
 | Database — `tests/test_db.c` | 8 | 8 |
 | Account — `tests/test_account.c` | 15 | 15 |
 | Room — `tests/test_room.c` | 20 | 20 |
-| Item — `tests/test_item.c` | 25 | 25 |
-| Auction — `tests/test_auction.c` | 26 | 26 |
+| Item — `tests/test_item.c` | 27 | 27 |
+| Auction — `tests/test_auction.c` | 29 | 29 |
 | History — `tests/test_history.c` | 31 | 31 |
-| **Total** | **125** | **125** |
+| **Total** | **130** | **130** |
 
 Coverage includes:
 
 - **Database:** connection, schema initialization, uniqueness, foreign keys, transaction commit and rollback.
 - **Account:** registration, duplicate usernames, credential validation, login, profile retrieval and password changes.
 - **Room:** public/private rooms, password validation, membership, single-room restriction, owner permissions and kicking.
-- **Item:** creation, input validation, queue ordering, listing, keyword/time search, and authorized deletion.
-- **Auction:** scheduled start, minimum bid validation, seller/outsider rejection, highest bidder updates, event generation, warning deadlines, 30-second extension, single active item, automatic next item, Buy Now, sold and unsold outcomes.
+- **Item:** creation, input validation, queue ordering, listing, keyword/time search, private-room
+  visibility for search, and authorized deletion.
+- **Auction:** scheduled start, minimum bid validation, seller/outsider rejection, highest bidder updates, event generation, warning deadlines, 30-second extension, single active item, automatic next item, Buy Now, sold and unsold outcomes, and restart recovery (resume or finalize).
 - **History:** buyer/seller history, filters, accepted bids, distinct room counts, wins, spending, sales and earnings.
 
 The UNIQUE and FOREIGN KEY constraint errors printed by the database test are expected negative-test outcomes, not test failures.
@@ -128,6 +146,32 @@ make itest-stub
 ```
 
 **Result: 30/30 passed.** Coverage includes fragmented and combined TCP frames, malformed requests, frame limits, escaping, session handling, duplicate login, heartbeat and login deadlines, room event isolation, slow consumers, client limits, disconnects, log handling, port conflicts and graceful shutdown. Stub tests isolate the networking core; they do not replace real business logic integration tests.
+
+### 6.3 C Client
+
+Script: `tests/integration/client_integration_test.py`
+
+```bash
+make itest-client
+```
+
+**Result: passed.** Two piped sessions cover registration, login, seven rooms with Unicode names, `ROOM_LIST`, an item with escaped text, `ITEM_LIST`, `ITEM_SEARCH`, `HISTORY` and `ROOM_KICK`. A further pass drives the remaining commands through the same binary: `ROOM_INFO`, a live auction with a rejected too-low `BID` (`409`) followed by a valid bid (price update), `STATS` before and after `BUY_NOW`, seller `HISTORY`, `ITEM_DELETE`, `CHANGE_PASS` followed by a fresh `LOGIN`, and a private room whose password contains a space (`ITEM_SEARCH` hides the item before joining, `ITEM_LIST` returns `403`, a wrong password is rejected and the right one is accepted).
+
+### 6.4 Regression Suites
+
+Script: `tests/integration/regression_test.py`
+
+```bash
+make itest-regression
+```
+
+| Suite | Checks | Result |
+|---|---|---:|
+| Private-room visibility | `ITEM_LIST` returns `403 item_access_denied`; `ITEM_SEARCH` hides private-room items from non-members but returns them to members; public items stay visible | PASS |
+| `USER_LEFT` | emitted to remaining members on `LOGOUT` and on abrupt disconnect; member count drops to 1 | PASS |
+| Restart recovery | an `ACTIVE` auction is resumed with its price/leader after a graceful stop and accepts a higher bid; an auction whose deadline passed while stopped is finalized as `UNSOLD` instead of staying `ACTIVE` | PASS |
+
+**Result: 3/3 suites passed.** The restart suite stops the real server with `SIGTERM`, restarts it against the same SQLite file, and reconnects fresh clients, so it exercises the startup recovery path rather than an in-process mock.
 
 ## 7. Stress Testing
 
@@ -184,7 +228,7 @@ cat > /tmp/auction-valgrind <<'SH'
 exec valgrind --leak-check=full --show-leak-kinds=all \
     --track-origins=yes --error-exitcode=1 \
     --log-file=/tmp/auction-valgrind-%p.log \
-    /app/build/auction_server "$@"
+    /workspace/build/auction_server "$@"
 SH
 chmod +x /tmp/auction-valgrind
 python3 tests/integration/real_integration_test.py /tmp/auction-valgrind
@@ -242,15 +286,20 @@ All four commands completed successfully in the recorded terminal output, with n
 | Total runtime (s) | 4.379 | 4.630 |
 | Stages passed | 11/11 | 11/11 |
 
+After the defect fixes, `make SAN=1 test` (unit, business, stub, real, client, transport and
+regression suites) was re-run; it completed with no sanitizer diagnostics.
+
 ## 10. Test Results Summary
 
 | Test suite | Recorded result |
 |---|---|
 | Core unit tests | 163,884 checks, 0 failed |
 | Protocol fuzz testing | 400,000 inputs, no crash |
-| Business logic unit tests | 125/125 passed |
+| Business logic unit tests | 130/130 passed |
 | Real integration | 20/20 passed |
 | Stub integration | 30/30 passed |
+| C client (core + full command surface) | Passed, normal and ASan/UBSan |
+| Regression suites | 3/3 passed |
 | Normal stress, 50 and 100 clients | 11/11 stages each |
 | Valgrind business unit and real integration | No reported memory errors |
 | Valgrind stress, 50 clients | 11/11 stages; zero bytes at exit, zero errors |
@@ -264,7 +313,7 @@ Checks, numbered tests, fuzz inputs and stress stages are different measurement 
 - The tested load is limited to 50 and 100 test clients plus a seller, with 20 simultaneous bidders. Maximum server capacity and long-duration stability have not been established.
 - The identical-bid scenario validates one concurrency case, not every possible ordering of bids, Buy Now and timer events.
 - Valgrind and sanitizers only detect issues encountered during executed paths; successful tests do not prove the absence of all defects.
-- GUI and C client-core end-to-end validation, remote-network testing, and any additional advanced features require separate evidence before being marked complete.
+- GUI and C client end-to-end runs were performed on localhost against the real server (offscreen PySide6 on macOS and a pty-driven interactive C client); remote-network, high-latency and packet-loss testing has not been performed.
 
 ## 12. Conclusion
 

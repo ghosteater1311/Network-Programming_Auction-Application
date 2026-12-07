@@ -1,7 +1,7 @@
 #include <string.h>
 
 #include "check.h"
-#include "frame.h"
+#include "common.h"
 
 static void make(uint8_t *out, uint32_t plen)
 {
@@ -37,7 +37,7 @@ static void test_limits(void)
     make(h, 0);
     CHECK_INT(frame_peek(h, 4, &p, &pl), FRAME_ERR_EMPTY);
 
-    make(h, FRAME_MAX_PAYLOAD + 1);                 /* reported from the header alone */
+    make(h, MAX_FRAME + 1);                 /* reported from the header alone */
     CHECK_INT(frame_peek(h, 4, &p, &pl), FRAME_ERR_TOO_BIG);
 
     make(h, 0xFFFFFFFFu);
@@ -47,11 +47,11 @@ static void test_limits(void)
     CHECK_INT(frame_peek(h, 4, &p, &pl), FRAME_ERR_TOO_BIG);
 
     /* exactly the maximum is fine */
-    static uint8_t big[FRAME_HDR + FRAME_MAX_PAYLOAD];
-    make(big, FRAME_MAX_PAYLOAD);
+    static uint8_t big[FRAME_HDR + MAX_FRAME];
+    make(big, MAX_FRAME);
     CHECK_INT(frame_peek(big, sizeof big - 1, &p, &pl), FRAME_NEED_MORE);
     CHECK_INT(frame_peek(big, sizeof big, &p, &pl), FRAME_OK);
-    CHECK_INT(pl, FRAME_MAX_PAYLOAD);
+    CHECK_INT(pl, MAX_FRAME);
 }
 
 static void test_byte_order(void)

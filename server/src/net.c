@@ -24,11 +24,11 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "frame.h"
+#include "common.h"
 #include "internal.h"
 
-#define IN_MAX   (FRAME_HDR + FRAME_MAX_PAYLOAD + READ_CHUNK)   /* a partial frame plus one chunk */
-#define OUT_MAX  (OUT_HIGH_WATER + FRAME_HDR + FRAME_MAX_PAYLOAD) /* a whole frame always fits below the mark */
+#define IN_MAX   (FRAME_HDR + MAX_FRAME + READ_CHUNK)   /* a partial frame plus one chunk */
+#define OUT_MAX  (OUT_HIGH_WATER + FRAME_HDR + MAX_FRAME) /* a whole frame always fits below the mark */
 #define ACCEPT_BATCH 64
 
 const core_hooks_t *g_hooks;
@@ -43,7 +43,7 @@ static uint64_t  g_next_id = 1;
 static client_t *g_grave;                    /* closed, waiting to be freed */
 static client_t *g_dirty;                    /* have output to flush */
 
-static uint8_t g_scratch[FRAME_MAX_PAYLOAD + 1];   /* parse copy: proto_parse writes payload[plen] */
+static uint8_t g_scratch[MAX_FRAME + 1];   /* parse copy: proto_parse writes payload[plen] */
 
 const char *close_reason_str(close_reason r)
 {
@@ -239,7 +239,7 @@ static void process_frames(client_t *c)
     while (!c->closing) {
         const uint8_t *p;
         size_t pl;
-        frame_rc rc = frame_peek(buf_data(&c->in), c->in.len, &p, &pl);
+        frame_status_t rc = frame_peek(buf_data(&c->in), c->in.len, &p, &pl);
         if (rc == FRAME_NEED_MORE)
             return;
         if (rc != FRAME_OK) {
