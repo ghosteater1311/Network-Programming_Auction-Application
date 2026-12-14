@@ -33,7 +33,8 @@ static void help(void)
         printf("  %-12s %s\n", commands[i].name, commands[i].arguments);
     puts("  time         Show time left for the current item\n  quit         Close the client");
     puts("Times are epoch seconds, money is VND. A ROOM_CREATE password makes the room private;");
-    puts("ROOM_CREATE does not join the room, so follow it with ROOM_JOIN room_id=...");
+    puts("ROOM_CREATE joins you as seller. Only the room owner can create items.");
+    puts("After the seller leaves, bids still count. The room closes after 2 minutes unless the seller rejoins.");
     puts("ITEM_CREATE scheduled_start defaults to 0 (start now).");
 }
 

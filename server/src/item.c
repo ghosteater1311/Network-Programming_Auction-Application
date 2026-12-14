@@ -282,7 +282,7 @@ int item_create(
 
     /* Check whether the room exists and is open. */
     const char *room_sql =
-        "SELECT is_open FROM rooms WHERE id = ?;";
+        "SELECT is_open, owner_id FROM rooms WHERE id = ?;";
 
     sqlite3_stmt *stmt = NULL;
 
@@ -310,6 +310,7 @@ int item_create(
     }
 
     int is_open = sqlite3_column_int(stmt, 0);
+    int64_t owner_id = sqlite3_column_int64(stmt, 1);
 
     sqlite3_finalize(stmt);
     stmt = NULL;
@@ -317,8 +318,8 @@ int item_create(
     if (!is_open)
         return ITEM_CONFLICT;
 
-    /* Only room members can create items. */
-    if (!room_is_member(seller_id, room_id))
+    /* The seller must own this room and still be in it. */
+    if (seller_id != owner_id || room_is_member(seller_id, room_id) != 1)
         return ITEM_FORBIDDEN;
 
     /* Insert the new item into the database. */
@@ -577,7 +578,8 @@ int item_list(
         "SELECT " ITEM_COLUMNS " "
         "FROM items "
         "WHERE room_id = ? AND %s "
-        "ORDER BY scheduled_start ASC, "
+        /* Keep the live item visible even if older items fill the list. */
+        "ORDER BY (status = 'ACTIVE') DESC, (status = 'PENDING') DESC, scheduled_start ASC, "
         "created_at ASC, id ASC "
         "LIMIT ?;",
         condition

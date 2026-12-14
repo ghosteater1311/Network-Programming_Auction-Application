@@ -57,7 +57,8 @@ def main():
             first = [
                 "register username=client_test password=Password123",
                 "login username=client_test password=Password123",
-                *(f'room_create name="{name}" description="Phòng thử"' for name in names),
+                *(cmd for name in names for cmd in (
+                    f'room_create name="{name}" description="Phòng thử"', "room_leave")),
                 "room_list",
                 "logout",
             ]
@@ -223,7 +224,7 @@ def main():
             assert out.count("  item_0_name=Secret Lot\n") == 2, out
             watcher.close()
 
-    print("C client/server passed: 19 core replies plus the full command surface "
+    print("C client/server passed: Unicode rooms and full command surface "
           "(bid, buy now, stats, delete, change pass, private room)")
 
 

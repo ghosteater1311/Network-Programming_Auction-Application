@@ -104,13 +104,53 @@ static void on_auction_event(
 
 static timer_id auction_timer_id = 0;
 
+static void clear_closed_room(client_t *c, void *arg)
+{
+    if (c->room_id == *(int64_t *)arg)
+        client_set_room(c, 0);
+}
+
+static int close_due_rooms(int64_t now_ms)
+{
+    for (;;) {
+        int64_t id, deadline;
+        if (room_close_due(now_ms, &id, &deadline) != ROOM_OK)
+            return -1;
+        if (!id)
+            return 0;
+
+        auction_room_closed(id, deadline);
+        buf_t ev;
+        buf_init(&ev, 0);
+        wr_t w = wr_evt(&ev, EVT_ROOM_CLOSED);
+        wr_kv(&w, F_ROOM_ID, "%lld", (long long)id);
+        wr_kv(&w, F_REASON, "%s", "seller_timeout");
+        if (wr_end(&w) == 0)
+            evt_send_room(id, &ev, 0);
+        buf_free(&ev);
+        clients_foreach(clear_closed_room, &id);
+        LOG_I("room_closed", "room=%lld reason=seller_timeout", (long long)id);
+    }
+}
+
+static void write_room_deadline(wr_t *w, const Room *room)
+{
+    if (room->closes_at_ms) {
+        wr_kv(w, "closes_at_ms", "%lld", (long long)room->closes_at_ms);
+        wr_kv(w, "server_time_ms", "%lld", (long long)now_epoch_ms());
+    }
+}
+
 static void on_auction_timer(void *arg)
 {
     (void)arg;
 
-    int64_t now = (int64_t)time(NULL);
-
-    auction_tick(now);
+    int64_t now_ms = now_epoch_ms();
+    if (close_due_rooms(now_ms) != 0) {
+        LOG_E("room_close_failed", "time_ms=%lld", (long long)now_ms);
+        return;
+    }
+    auction_tick(now_ms / 1000);
 }
 
 
@@ -145,8 +185,13 @@ int modules_init(const char *db_path)
         return -1;
     }
 
-    /* Resume auctions that were running before a restart. */
-    if (auction_recover((int64_t)time(NULL)) != AUCTION_OK) {
+    /* A crash can leave visits open. No TCP session survives a restart.
+     * Close those visits once and keep any existing seller deadlines. */
+    int64_t now_ms = now_epoch_ms();
+    if (db_exec("UPDATE room_visits SET left_at=MAX(joined_at, strftime('%s','now')+0) "
+                "WHERE left_at IS NULL;") != 0 ||
+        close_due_rooms(now_ms) != 0 ||
+        auction_recover(now_ms / 1000) != AUCTION_OK) {
         fprintf(stderr, "[MODULES] Auction recovery failed.\n");
 
         auction_cleanup();
@@ -565,6 +610,10 @@ static void broadcast_room_member(
 
     wr_t w = wr_evt(&ev, event_name);
 
+    Room room;
+    if (room_get_info(room_id, &room) == ROOM_OK && room.owner_id == user_id)
+        write_room_deadline(&w, &room);
+
     wr_kv(
         &w, F_ROOM_ID, "%lld",
         (long long)room_id
@@ -595,6 +644,11 @@ static void cmd_room_create(
     const msg_view_t *req
 )
 {
+    if (c->room_id != 0) {
+        reply_err(c, req, 409, "already_in_room");
+        return;
+    }
+
     const char *name =
         msg_view_get(req, F_NAME);
 
@@ -631,7 +685,9 @@ static void cmd_room_create(
         return;
     }
 
+    client_set_room(c, room_id);
     wr_t w = reply_begin(c, req, 200);
+    wr_kv(&w, "owner_id", "%lld", (long long)c->user_id);
 
     wr_kv(
         &w, F_ROOM_ID, "%lld",
@@ -767,6 +823,7 @@ static void cmd_room_info(
         (long long)room.id
     );
 
+    write_room_deadline(&w, &room);
     wr_kv(&w, F_NAME, "%s", room.name);
 
     wr_kv(
@@ -846,6 +903,20 @@ static void cmd_room_join(
 
     wr_t w = reply_begin(c, req, 200);
 
+    Room room;
+    if (room_get_info(room_id, &room) == ROOM_OK) {
+        wr_kv(&w, "owner_id", "%lld", (long long)room.owner_id);
+        write_room_deadline(&w, &room);
+    }
+
+    ActiveAuction active;
+    if (auction_get_active(room_id, &active) == AUCTION_OK) {
+        wr_kv(&w, F_ITEM_ID, "%lld", (long long)active.item_id);
+        wr_kv(&w, F_AMOUNT, "%lld", (long long)active.current_price);
+        wr_kv(&w, F_ENDS_AT, "%lld", (long long)active.ends_at);
+        wr_kv(&w, F_SERVER_TIME, "%lld", (long long)time(NULL));
+    }
+
     wr_kv(
         &w, F_ROOM_ID, "%lld",
         (long long)room_id
@@ -891,7 +962,11 @@ static void cmd_room_leave(
     /* Clear the room in the core session. */
     client_set_room(c, 0);
 
-    reply_ok(c, req);
+    wr_t w = reply_begin(c, req, 200);
+    Room room;
+    if (room_get_info(room_id, &room) == ROOM_OK && room.owner_id == c->user_id)
+        write_room_deadline(&w, &room);
+    reply_end(c, &w);
 
     broadcast_room_member(
         EVT_USER_LEFT,
@@ -1341,6 +1416,14 @@ static void write_item_summary(
         w, key, "%s",
         item_status_to_string(item->status)
     );
+
+    ActiveAuction active;
+    if (item->status == ITEM_ACTIVE &&
+        auction_get_active(item->room_id, &active) == AUCTION_OK &&
+        active.item_id == item->id) {
+        snprintf(key, sizeof(key), "item_%d_ends_at", index);
+        wr_kv(w, key, "%lld", (long long)active.ends_at);
+    }
 }
 
 /* =============================================
@@ -1435,6 +1518,7 @@ static void cmd_item_list(
     );
 
     wr_kv(&w, F_COUNT, "%d", count);
+    wr_kv(&w, F_SERVER_TIME, "%lld", (long long)time(NULL));
 
     for (int i = 0; i < count; i++) {
         write_item_summary(
@@ -1730,6 +1814,15 @@ static void cmd_history(
 
     for (int i = 0; i < count; i++) {
         char key[64];
+        const Item *item = &entries[i].item;
+        snprintf(key, sizeof(key), "history_%d_item_id", i);
+        wr_kv(&w, key, "%lld", (long long)item->id);
+        snprintf(key, sizeof(key), "history_%d_name", i);
+        wr_kv(&w, key, "%s", item->name);
+        snprintf(key, sizeof(key), "history_%d_status", i);
+        wr_kv(&w, key, "%s", item_status_to_string(item->status));
+        snprintf(key, sizeof(key), "history_%d_final_price", i);
+        wr_kv(&w, key, "%lld", (long long)item->final_price);
 
         snprintf(
             key, sizeof(key),

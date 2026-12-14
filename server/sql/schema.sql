@@ -215,4 +215,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_item
 ON items(room_id)
 WHERE status = 'ACTIVE';
 
+-- Only rooms with an absent owner need a deadline. Store it across restarts.
+CREATE TABLE IF NOT EXISTS room_deadlines (
+    room_id INTEGER PRIMARY KEY REFERENCES rooms(id),
+    closes_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_room_deadlines ON room_deadlines(closes_at_ms);
+
+-- Use the same clock for the two-minute timer and admission at the deadline.
+CREATE VIEW IF NOT EXISTS open_rooms AS
+SELECT r.*, d.closes_at_ms FROM rooms r
+LEFT JOIN room_deadlines d ON d.room_id = r.id
+WHERE r.is_open = 1 AND (d.closes_at_ms IS NULL OR
+    d.closes_at_ms > CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER));
+
+-- Record the timeout in the same statement as the owner leaving.
+CREATE TRIGGER IF NOT EXISTS owner_leaves
+AFTER UPDATE OF left_at ON room_visits
+WHEN OLD.left_at IS NULL AND NEW.left_at IS NOT NULL
+AND EXISTS (SELECT 1 FROM rooms
+            WHERE id = NEW.room_id AND owner_id = NEW.user_id AND is_open = 1)
+BEGIN
+    INSERT OR IGNORE INTO room_deadlines(room_id, closes_at_ms)
+    VALUES (NEW.room_id, CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER) + 120000);
+END;
+
+CREATE TRIGGER IF NOT EXISTS owner_returns
+AFTER INSERT ON room_visits
+WHEN NEW.left_at IS NULL
+AND EXISTS (SELECT 1 FROM rooms WHERE id = NEW.room_id AND owner_id = NEW.user_id)
+BEGIN
+    DELETE FROM room_deadlines WHERE room_id = NEW.room_id;
+END;
+
 COMMIT;

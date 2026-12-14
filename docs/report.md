@@ -1,971 +1,589 @@
-# Online Auction System - Complete Design and Implementation Report
+# Online Auction System — Project Summary
 
-## 1. Project Overview
+**Current status as of December 14, 2026**
 
-This project is a complete online auction system built with network programming in C. It has three main parts:
+**The final demo uses the GUI for all client actions.** The server runs separately. The person who creates a room enters it as the seller. Only that seller can add items. If the seller leaves, buyers can still bid and use Buy Now for up to two minutes. [See how the timer works](#when-the-seller-leaves).
 
-- **Server** - Handles all auction logic, user management, rooms, and real-time bidding
-- **Client (CLI)** - Command-line client written in C for terminal use
-- **Client (GUI)** - Graphical client written in Python with PySide6
+[Server setup](run_guide.md#1-start-the-linux-server) · [GUI demo](run_guide.md#gui) · [Test results](#7-current-testing-status) · [Work log](#10-work-log) · [Decisions and old data](#11-decisions-and-old-data)
 
-The system uses TCP for communication, SQLite for data storage, and a custom application protocol with length-prefixed framing.
+**Personal study notes.** The [client and protocol notes](client.pdf) start with a linked table of contents. Use the [reading guide](client.pdf#page=3) or the [figure and table lists](client.pdf#page=2). The [LaTeX source](client.tex) includes all 14 figures from the [diagram collection](client-diagrams/diagrams.pdf). The [GUI wireframes](client.pdf#page=10) show a simpler view of the screens in `client/gui/ui.py`. The team still needs to agree on the points and test the demo on separate computers.
 
----
-
-## 2. System Architecture
-
-### 2.1 High-Level Diagram
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        ONLINE AUCTION SYSTEM                        │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│   ┌──────────────┐     TCP (Port 9000)     ┌──────────────────┐   │
-│   │  C CLI Client │◄──────────────────────►│                  │   │
-│   │ (auction_     │                         │                  │   │
-│   │  client)      │                         │                  │   │
-│   └──────────────┘                         │                  │   │
-│                                            │                  │   │
-│   ┌──────────────┐                         │   SERVER         │   │
-│   │ Python GUI   │◄──────────────────────►│ (auction_        │   │
-│   │ (ui.py)      │   Length-prefixed       │  server)         │   │
-│   └──────────────┘   framing protocol     │                  │   │
-│                                             │  ┌────────────┐  │   │
-│   ┌──────────────┐                         │  │  Network   │  │   │
-│   │  Common Lib  │  (shared by all)        │  │  Core      │  │   │
-│   │ (common/)    │◄────────────────────────┤  │ (epoll,    │  │   │
-│   └──────────────┘                         │  │  framing,  │  │   │
-│                                             │  │  dispatch) │  │   │
-│                                             │  └──────┬─────┘  │   │
-│                                             │         │        │   │
-│                                             │  ┌──────▼─────┐  │   │
-│                                             │  │  Business  │  │   │
-│                                             │  │  Modules   │  │   │
-│                                             │  │ (account,  │  │   │
-│                                             │  │  room,     │  │   │
-│                                             │  │  item,     │  │   │
-│                                             │  │  auction,  │  │   │
-│                                             │  │  history)  │  │   │
-│                                             │  └──────┬─────┘  │   │
-│                                             │         │        │   │
-│                                             │  ┌──────▼─────┐  │   │
-│                                             │  │  Database  │  │   │
-│                                             │  │  (SQLite)  │  │   │
-│                                             │  └────────────┘  │   │
-│                                             │                  │   │
-│                                             └──────────────────┘   │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### 2.2 Component Responsibilities
-
-| Component | Files | Responsibility |
-|-----------|-------|----------------|
-| **Common Library** | `common/common.h`, `common/common.c` | Protocol definitions, framing, message encoding/decoding, buffer management |
-| **Server Core** | `server/src/net.c`, `server/src/dispatch.c`, `server/src/main.c` | TCP server, epoll event loop, connection handling, message routing |
-| **Business Modules** | `server/src/account.c`, `room.c`, `item.c`, `auction.c`, `history.c` | Application logic for accounts, rooms, items, auctions, history |
-| **Database** | `server/src/db.c`, `server/sql/schema.sql` | SQLite connection, transactions, schema management |
-| **CLI Client** | `client/client.c`, `client/gui/cli.c` | Terminal interface, command parsing, heartbeat, clock sync |
-| **GUI Client** | `client/gui/ui.py`, `client/gui/proto.py` | PySide6 graphical interface, subprocess communication |
+Use B1 English in the project docs. After each task, update the date, features, tests, open issues and work log here. Record failed and skipped checks separately.
 
 ---
 
-## 3. Database Design
+## 1. Project overview
 
-### 3.1 Schema Overview
+This is an **Online Auction System** for the Network Programming course. Users connect to one server. They can create rooms, sell items, place bids and see live results.
 
-The database uses SQLite with foreign keys enabled. There are 5 main tables:
+The project shows how to use TCP to connect many clients, send messages, check connections and handle errors. The server controls the auction and saves the results in a database.
 
-```
-users ──────┬── rooms (owner)
-            ├── room_visits (user, room)
-            └── items (seller)
-                 └── bids (user, item)
-```
+### Technology stack
 
-### 3.2 Table Details
-
-#### Users Table
-```sql
-CREATE TABLE users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL UNIQUE CHECK (length BETWEEN 3 AND 32),
-    pass_hash TEXT NOT NULL,      -- bcrypt or similar hash
-    salt TEXT NOT NULL,           -- random salt for password hashing
-    created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
-);
-```
-
-#### Rooms Table
-```sql
-CREATE TABLE rooms (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL CHECK (length BETWEEN 1 AND 100),
-    description TEXT DEFAULT '',
-    owner_id INTEGER NOT NULL REFERENCES users(id),
-    password_hash TEXT,           -- NULL = public room, set = private room
-    created_at INTEGER DEFAULT (strftime('%s', 'now')),
-    is_open INTEGER DEFAULT 1 CHECK (is_open IN (0, 1))
-);
-```
-
-#### Items Table
-```sql
-CREATE TABLE items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    room_id INTEGER NOT NULL REFERENCES rooms(id),
-    seller_id INTEGER NOT NULL REFERENCES users(id),
-    name TEXT NOT NULL CHECK (length BETWEEN 1 AND 100),
-    description TEXT DEFAULT '',
-    start_price INTEGER NOT NULL CHECK (start_price >= 0),
-    buy_now_price INTEGER NOT NULL CHECK (buy_now_price > start_price),
-    duration_sec INTEGER NOT NULL CHECK (duration_sec > 0),
-    scheduled_start INTEGER NOT NULL,  -- epoch seconds, 0 = start immediately
-    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACTIVE','SOLD','UNSOLD','DELETED')),
-    current_price INTEGER NOT NULL CHECK (current_price >= start_price),
-    winner_id INTEGER REFERENCES users(id),
-    created_at INTEGER DEFAULT (strftime('%s', 'now')),
-    started_at INTEGER,
-    ends_at INTEGER,
-    ended_at INTEGER,
-    final_price INTEGER CHECK (final_price >= 0),
-    
-    CHECK (winner_id IS NULL OR winner_id != seller_id),
-    CHECK (status != 'SOLD' OR (winner_id IS NOT NULL AND final_price IS NOT NULL AND ended_at IS NOT NULL))
-);
-```
-
-#### Bids Table
-```sql
-CREATE TABLE bids (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_id INTEGER NOT NULL REFERENCES items(id),
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    amount INTEGER NOT NULL CHECK (amount > 0),
-    created_at INTEGER DEFAULT (strftime('%s', 'now')),
-    accepted INTEGER DEFAULT 1 CHECK (accepted IN (0, 1))
-);
-```
-
-#### Room Visits Table
-```sql
-CREATE TABLE room_visits (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    room_id INTEGER NOT NULL REFERENCES rooms(id),
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    joined_at INTEGER DEFAULT (strftime('%s', 'now')),
-    left_at INTEGER,
-    CHECK (left_at IS NULL OR left_at >= joined_at)
-);
-```
-
-### 3.3 Important Indexes
-
-| Index | Purpose |
-|-------|---------|
-| `idx_rooms_owner` | Find rooms owned by a user |
-| `idx_items_queue` | Find next item to start (room, status, scheduled_start, created_at) |
-| `idx_items_seller` | Find items by seller |
-| `idx_items_winner` | Find items won by user |
-| `idx_bids_item` | Find bids for an item |
-| `idx_bids_user` | Find bids by user |
-| `idx_one_active_item` | **UNIQUE** partial index: only one ACTIVE item per room |
-
-The unique partial index on `items(room_id) WHERE status = 'ACTIVE'` enforces the rule that each room can have at most one active auction at a time.
-
-### 3.4 Data Integrity Features
-
-- **Foreign Keys**: All relationships enforced (`PRAGMA foreign_keys = ON`)
-- **Check Constraints**: Validate data at insert/update time
-- **Unique Constraints**: Username uniqueness, one active item per room
-- **Transactions**: All multi-table operations use explicit BEGIN/COMMIT/ROLLBACK
+| Component | Technology |
+|---|---|
+| Server | C11 |
+| Background client process | C11 |
+| GUI client | Python, PySide6 |
+| Network | TCP/IP |
+| Server I/O | Linux `epoll` |
+| Client I/O | `poll()` |
+| Database | SQLite3 |
+| Cryptography | OpenSSL |
+| Build system | GNU Make |
+| Testing | C and Python |
+| Development environment | macOS and Linux through Kiri/Docker |
 
 ---
 
-## 4. Network Protocol
+## 2. System architecture
 
-### 4.1 Transport Layer
+Each connected GUI window has its own C client process. All these processes connect to the same server. See the [client diagram](client.pdf#page=6).
 
-- **Protocol**: TCP
-- **Default Port**: 9000
-- **Connection Model**: One TCP connection per client
-- **Max Connections**: 1024 simultaneous clients
-- **Server Push**: Server sends events to all room members asynchronously
-
-### 4.2 Framing (Length-Prefixed)
-
-Every message is sent as a **frame**:
-
+```text
+┌─────────────────────┐
+│     Python GUI      │
+│      PySide6        │
+└──────────┬──────────┘
+           ↕ Local pipes
+           │ QProcess
+           │
+┌─────────────────────┐       ┌─────────────────────┐
+│      C Client       │       │    Other Clients    │
+│   Parser and TCP    │       │                     │
+└──────────┬──────────┘       └──────────┬──────────┘
+           │                             │
+           └──────────────┬──────────────┘
+                          │ TCP
+                          │ Port 9000
+                          ▼
+              ┌───────────────────────┐
+              │      Server Core      │
+              │───────────────────────│
+              │ Network / epoll       │
+              │ Protocol / Dispatch   │
+              │ Session / Timer       │
+              │ Logging               │
+              └───────────┬───────────┘
+                          │
+              ┌───────────▼───────────┐
+              │    Business Logic     │
+              │───────────────────────│
+              │ Account               │
+              │ Room                  │
+              │ Item                  │
+              │ Auction Engine        │
+              │ History / Statistics  │
+              └───────────┬───────────┘
+                          │
+              ┌───────────▼───────────┐
+              │    SQLite Database    │
+              └───────────────────────┘
 ```
-Frame = [4-byte big-endian length] + [payload bytes]
+
+When the user chooses **Connect** or the GUI connects at startup, Qt uses `QProcess` to start the compiled C client in `--machine` mode. The user only needs the GUI. The C client manages TCP, heartbeats and message sequence numbers. The GUI reads replies and live events from the same process. It keeps incomplete messages until the next read and handles UTF-8 text, quotes, spaces and escaped characters.
+
+The server controls auction prices, deadlines, accepted bids and winners.
+
+---
+
+## 3. Project structure
+
+```text
+Network-Programming_Auction-Application/
+├── client/
+│   ├── client.c
+│   └── gui/
+│       ├── cli.c
+│       ├── machine.py
+│       ├── ui.py
+│       └── requirements.txt
+│
+├── common/
+│   ├── common.c
+│   └── common.h
+│
+├── server/
+│   ├── include/
+│   ├── src/
+│   ├── sql/
+│   │   └── schema.sql
+│   └── stub/
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── test_*.c
+│
+├── tools/
+│   └── stress_test.py
+│
+├── docs/
+│   ├── client.tex
+│   ├── client.pdf
+│   ├── client-diagrams/
+│   ├── report.md
+│   ├── run_guide.md
+│   └── slide-1.pdf
+│
+├── Makefile
+├── README.md
+└── LICENSE
 ```
 
-- Length `L`: 1 to 65,536 bytes (`MAX_FRAME`)
-- Big-endian: Most significant byte first (network byte order)
-- `L = 0` or `L > 65536` → Protocol error, connection closed immediately
-- Receiver must handle: split frames across reads, multiple frames in one read
+### Main components
 
-**Example**: Payload "BID 17\nitem_id=42\namount=1510000\n" (31 bytes)
+| File | Responsibility | Status |
+|---|---|---|
+| [common.c](../common/common.c) | Reads and writes network messages | ✅ Working |
+| [client.c](../client/client.c) | TCP connection and client session | ✅ Working |
+| [cli.c](../client/gui/cli.c) | Parse commands from the GUI | ✅ Working |
+| [ui.py](../client/gui/ui.py) | Graphical interface | ✅ Working |
+| [machine.py](../client/gui/machine.py) | GUI commands and C client output | ✅ Working |
+| [net.c](../server/src/net.c) | Network and event loop | ✅ Working |
+| [dispatch.c](../server/src/dispatch.c) | Command routing | ✅ Working |
+| [session.c](../server/src/session.c) | Session management | ✅ Working |
+| [timer.c](../server/src/timer.c) | Timer management | ✅ Working |
+| [modules.c](../server/src/modules.c) | Connects network commands to auction rules | ✅ Working |
+| [account.c](../server/src/account.c) | Authentication and accounts | ✅ Working |
+| [room.c](../server/src/room.c) | Auction room management | ✅ Working |
+| [item.c](../server/src/item.c) | Item management and search | ✅ Working |
+| [auction.c](../server/src/auction.c) | Auction engine | ✅ Working |
+| [history.c](../server/src/history.c) | History and statistics | ✅ Working |
+| [db.c](../server/src/db.c) | Database operations | ✅ Working |
 
+---
+
+## 4. Implemented features
+
+### 4.1 Account management
+
+- Register accounts.
+- Login and logout.
+- Change passwords.
+- Validate usernames and passwords.
+- Generate session tokens.
+- Allow only one login per account at a time.
+- Automatically close inactive connections.
+
+Account passwords are stored using random salts and SHA-256 hashing.
+
+### 4.2 Room management
+
+- Create public rooms.
+- Create password-protected rooms.
+- List available rooms.
+- View room information.
+- Join and leave rooms.
+- Remove members as the room owner.
+- Tell members when someone joins or leaves.
+- Show private items only to room members.
+
+A signed-in user can be in one room at a time. A user outside a room can create a public or private room. The server adds the owner to the room at once. If this fails, it cancels the room creation too.
+
+The owner is the seller in that room. A buyer can leave and create a different room as its seller. Creating a room while already in one returns 409.
+
+The role rules follow [slide 3](slide-1.pdf#page=3) and [slide 16](slide-1.pdf#page=16). The server checks the signed-in user against the owner ID in the database. It ignores any seller ID sent by the client.
+
+#### When the seller leaves
+
+The server starts a **two-minute timer** when the seller leaves, logs out or loses the connection. For a lost connection, the timer starts when the server detects it.
+
+| What happens | Result |
+|---|---|
+| A buyer joins or bids | The bid rules stay the same. A late bid can extend the item timer. The room timer stays the same. |
+| The item ends before the room closes | The highest valid bidder wins. Without a bid, the item stays unsold. |
+| A buyer uses Buy Now | That buyer wins at the Buy Now price. The item ends at once. The next item can start when it is ready. |
+| The seller rejoins the same room in time | The room timer stops. The current price and bids stay. Logging in alone is not enough. |
+| The seller is still away at the deadline | The room closes. The server cancels the active item and all waiting items. They have no winner. Members return to the lobby and stay signed in. |
+
+**Example.** While the seller is away, Ana bids 110,000 VND. Ben uses Buy Now for 500,000 VND. Ben wins for 500,000 VND. Ana's bid still counts in her statistics. If the room closes later, Ben's purchase stays in the sale history.
+
+### 4.3 Item management
+
+- Only the owner who is currently in the room can create auction items. Other members get 403 and the queue stays unchanged.
+- Set starting prices.
+- Set Buy Now prices.
+- Set auction duration.
+- Schedule future auctions.
+- Delete pending items.
+- Search by name, description, time and status.
+- View current, upcoming and past items.
+
+### 4.4 Auction engine
+
+Each item goes through these steps while the room is open.
+
+```text
+                 ITEM_CREATE
+                      │
+                      ▼
+                  PENDING ──────────► DELETED
+                      │
+              Scheduled start
+                      │
+                      ▼
+                   ACTIVE
+                      │
+             ┌────────┴────────┐
+             │                 │
+        Valid winner       No bidder
+        or Buy Now             │
+             │                 │
+             ▼                 ▼
+           SOLD              UNSOLD
+             │                 │
+             └────────┬────────┘
+                      ▼
+             Start next item
 ```
-00 00 00 1F 42 49 44 20 31 37 0A 69 74 65 6D 5F 69 64 3D 34 32 0A 61 6D 6F 75 6E 74 3D 31 35 31 30 30 30 30 0A
-│       │   │                                                          │
-│       │   │                                                          └── Payload (31 bytes)
-│       │   └── ASCII "BID 17\nitem_id=42\namount=1510000\n"
-│       └── Length = 0x1F = 31 (big-endian)
-└── 4-byte length prefix
+
+If the room closes, the server marks each unfinished item as `DELETED`. This means it was canceled.
+
+| Rule | Current implementation |
+|---|---|
+| Active auctions per room | 1 |
+| Minimum bid increment | 10,000 VND |
+| Seller bidding on own item | Forbidden |
+| Bidding outside the room | Forbidden |
+| Auction warning | 30 seconds remaining |
+| Late bid | Reset the item timer to 30 seconds if less than 30 seconds remain |
+| Buy Now | The buyer wins the item at once |
+| Auction timer interval | 100 ms |
+| Automatic next item | Supported |
+| Restart recovery | Supported |
+
+The server saves the bid and the new price together. A valid bid that reaches the Buy Now price also ends the item at that price.
+
+### 4.5 History and statistics
+
+History shows each finished item, its final price and the result. Users can filter by items they took part in, bid on, won or sold.
+
+The statistics show rooms joined, bids placed, items won, money spent, items sold and money earned. Buy Now counts as one accepted bid at the sale price. Accepted bids on canceled items still count as bids. Those items add no wins, sales or money.
+
+### 4.6 Graphical client
+
+| Tab | Available actions |
+|---|---|
+| Lobby | Register, log in, change password, log out, browse rooms, join, create, leave and remove members |
+| Auction | Search and filter items, list or delete queued items as seller, bid or buy as buyer |
+| History | Filter completed auctions and view personal statistics |
+
+The window shows the room ID and role. Activity shows live bids, time warnings, winners and unsold items. The GUI does not print raw commands, passwords or login tokens to Activity. A disconnect clears the session and lets the user reconnect and sign in again.
+
+A buyer joining an active auction gets the current price and deadline immediately. The GUI uses the server's time. Buyers see a separate countdown when the seller is away. The default item list puts the active item first. The GUI disables actions that do not apply to the selected item or the user's role.
+
+## 5. Network programming design
+
+### 5.1 How the server handles many clients
+
+The server uses one thread and Linux `epoll`. It waits for sockets that are ready to send or receive data. It also checks the timers.
+
+```text
+                 epoll_wait()
+                      │
+        ┌─────────────┼─────────────┐
+        ▼             ▼             ▼
+     Accept         Receive       Send
+     client          data         data
+        │             │             │
+        │       Parse message       │
+        │             │             │
+        │       Execute command     │
+        │             │             │
+        └─────────────┼─────────────┘
+                      ▼
+               Process timers
+                      │
+               Flush responses
+                      │
+               Clean connections
+                      │
+                      └──► Repeat
 ```
 
-### 4.3 Payload Format
+The server keeps parts of messages until it can read or send the rest. It checks for lost connections, limits how much data can wait for a slow client and writes a log. When it shuts down normally, it closes the connections.
 
-Payload is UTF-8 text with lines separated by LF (`\n`):
+### 5.2 Network configuration
 
+| Parameter | Value |
+|---|---:|
+| Default port | 9000 |
+| Maximum configured connections | 1,024 |
+| Maximum message payload | 65,536 bytes |
+| Client heartbeat interval | 20 seconds |
+| Client PING timeout | 10 seconds |
+| Server inactivity timeout | 45 seconds |
+| Default login deadline | 30 seconds |
+| Session checking interval | 5 seconds |
+| Output buffer threshold | 1 MiB |
+
+The server allows up to 1,024 connections. The stress test used 100 clients at the same time.
+
+### 5.3 Application protocol
+
+The project uses its own message format over TCP.
+
+Each message contains a four-byte length header followed by a text payload.
+
+```text
+┌──────────────────────┬──────────────────────────┐
+│ 4-byte payload size  │      UTF-8 payload       │
+└──────────────────────┴──────────────────────────┘
 ```
-HEADER_LINE
-key1=value1
-key2=value2
-...
-```
 
-**Header Line Format**:
-- Command: `COMMAND_NAME <sequence_number>`
-- Response: `RES <sequence_number> <code>`
-- Event: `EVT <EVENT_NAME>`
+There are three message types.
 
-**Field Rules**:
-- Key: 1-31 chars, `[a-z0-9_]` (lowercase)
-- Value: UTF-8, max 512 bytes
-- Escape sequences in values: `\n` = newline, `\\` = backslash
-- No duplicate keys allowed
-- Max 32 fields per message
+**Command**
 
-**Example Bid Command**:
-```
+```text
 BID 17
 item_id=42
-amount=1510000
+amount=150000
 ```
 
-### 4.4 Message Types
+**Response**
 
-| Type | Direction | Header Format | Description |
-|------|-----------|---------------|-------------|
-| **Command** | Client → Server | `NAME <seq>` | Request action (BID, LOGIN, etc.) |
-| **Response** | Server → Client | `RES <seq> <code>` | Reply to a command |
-| **Event** | Server → Clients | `EVT <NAME>` | Async notification (NEW_BID, ITEM_SOLD) |
+```text
+RES 17 200
+```
 
-**Sequence Numbers**:
-- Client chooses positive 32-bit integer
-- Server echoes it in response
-- Client must keep unique while response pending
-- Server does NOT check monotonic increase
+**Server event**
 
-**Response Codes**:
-| Code | Name | Meaning |
-|------|------|---------|
-| 200 | OK | Success |
-| 400 | Bad Request | Missing/invalid field, unknown command, malformed |
-| 401 | Not Logged In | Authentication required or wrong credentials |
-| 403 | Forbidden | Not member, not owner/seller, wrong password, closed room |
-| 404 | Not Found | Resource does not exist |
-| 409 | Conflict | State does not allow action (bid too low, auction ended) |
-| 500 | Server Error | Internal failure |
+```text
+EVT NEW_BID
+room_id=1
+item_id=42
+user_id=2
+amount=150000
+ends_at=...
+server_time=...
+```
+
+The number 17 links the reply to the bid above. Events let the server send live updates.
+
+When the seller leaves, `USER_LEFT` includes the room deadline (`closes_at_ms`) and the server time (`server_time_ms`). Buyers who join later get the same deadline. When the room closes, members get `ROOM_CLOSED` with the reason `seller_timeout`.
+
+### 5.4 Supported commands
+
+The system provides **19 network commands**.
+
+| Category | Commands |
+|---|---|
+| Connection | `PING` |
+| Account | `REGISTER`, `LOGIN`, `LOGOUT`, `CHANGE_PASS` |
+| Room | `ROOM_CREATE`, `ROOM_LIST`, `ROOM_INFO`, `ROOM_JOIN`, `ROOM_LEAVE`, `ROOM_KICK` |
+| Item | `ITEM_CREATE`, `ITEM_DELETE`, `ITEM_LIST`, `ITEM_SEARCH` |
+| Auction | `BID`, `BUY_NOW` |
+| History | `HISTORY`, `STATS` |
+
+The GUI builds these commands from button clicks and form values. The C client adds a request ID and sends each command in a TCP frame. It also sends its own `PING` to check the connection.
+
+The [protocol reference](client.pdf#page=22) covers all 19 commands, their replies and the [event table](client.pdf#page=24). The [error tables](client.pdf#page=25) cover seven status codes and 37 error messages. The main server sends ten event types. The C client and GUI also handle `SESSION_ENDED`, but the main server does not send it. For an accepted bid below Buy Now, the server queues `NEW_BID` before the reply to the bidder.
 
 ---
 
-## 5. Server Implementation
+## 6. Database design
 
-### 5.1 Server Core Architecture
+The [SQLite database](../server/sql/schema.sql) has six main tables.
 
-The server is **single-threaded** using `epoll` (Linux) for I/O multiplexing.
+| Table | Purpose |
+|---|---|
+| `users` | Account information and password hashes |
+| `rooms` | Room information, ownership and privacy |
+| `items` | Auction items, prices, deadlines and results |
+| `bids` | Accepted bid records |
+| `room_visits` | Room membership and visit history |
+| `room_deadlines` | Time when a room will close if the seller stays away |
 
-#### 5.1.1 Main Event Loop (`net.c`)
+SQLite allows only one active auction in each room.
 
-```
-while (running) {
-    1. epoll_wait() for events (timeout = next timer deadline)
-    2. For each event:
-       - New connection → accept(), setup client struct, add to epoll
-       - Signal (SIGINT/SIGTERM/SIGHUP) → handle shutdown or log rotate
-       - Client readable → recv(), append to input buffer, parse frames
-       - Client writable → flush output buffer
-       - Client error/hup → close connection
-    3. timer_run_due() → process expired timers (auction_tick)
-    4. flush_dirty() → write pending output to sockets
-    5. reap_closed() → free memory of closed clients
-}
+```sql
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_item
+ON items(room_id)
+WHERE status = 'ACTIVE';
 ```
 
-#### 5.1.2 Client Structure
-
-Each connected client has:
-- File descriptor and epoll registration
-- Input buffer (`buf_t`) for accumulating TCP bytes
-- Output buffer (`buf_t`) for queuing frames to send
-- Frame buffer (`frame_buf_t`) for parsing length-prefixed frames
-- Authentication state: user_id, username, logged_in flag
-- Room state: current room_id (0 = not in room)
-- Timing: last_activity_ms, connected_ms, unauth_since_ms
-
-#### 5.1.3 Connection Lifecycle
-
-```
-ACCEPT → UNAUTHENTICATED (30s login deadline)
-    ↓ LOGIN success
-AUTHENTICATED → IN_ROOM (after ROOM_JOIN)
-    ↓ ROOM_LEAVE / KICK / LOGOUT / DISCONNECT
-AUTHENTICATED (no room)
-    ↓ LOGOUT / DISCONNECT
-CLOSED
-```
-
-**Timeouts**:
-- Login deadline: 30 seconds (configurable)
-- Heartbeat timeout: 45 seconds of inactivity (configurable)
-- Sweep interval: 5 seconds (checks timeouts)
-
-### 5.2 Dispatch System (`dispatch.c`)
-
-The dispatch system routes parsed messages to command handlers.
-
-#### 5.2.1 Command Registration
-
-Commands are registered at startup with flags:
-- `CMD_NEEDS_LOGIN` - Requires authenticated session
-- `CMD_NEEDS_ROOM` - Requires client to be in a room
-
-#### 5.2.2 Dispatch Flow
-
-```
-parse_frame() → proto_parse() → msg_view_t
-    ↓
-Validate: malformed? → 400 bad_request (if seq known) or close
-    ↓
-Lookup command name in registry
-    ↓
-Not found? → 400 unknown_command
-    ↓
-Check CMD_NEEDS_LOGIN → 401 login_required
-    ↓
-Check CMD_NEEDS_ROOM → 409 not_in_room
-    ↓
-Call handler function
-    ↓
-Handler MUST call reply_begin() + reply_end() exactly once
-    ↓
-If handler forgets → 500 internal_error
-    ↓
-Log request (user, cmd, seq, code, duration_us)
-    ↓
-Warn if duration > 50ms
-```
-
-#### 5.2.3 Reply and Event System
-
-- **Replies**: Built in global buffer `g_rbuf`, then copied to client's output queue
-- **Events**: Built in buffer, then `evt_send_room()` fans out to all room members
-- **Fanout**: Linear scan of all clients (max 1024, acceptable)
-
-### 5.3 Business Modules
-
-#### 5.3.1 Account Module (`account.c`)
-
-| Function | Description |
-|----------|-------------|
-| `account_register()` | Create new user, hash password with salt |
-| `account_login()` | Verify credentials, check single-session rule, return token + server_time |
-| `account_logout()` | End session, leave room if in one |
-| `account_change_pass()` | Verify old password, set new hash |
-| `account_get_profile()` | Return user info |
-
-**Security**: Passwords hashed with salt using OpenSSL crypto. Single session per account enforced.
-
-#### 5.3.2 Room Module (`room.c`)
-
-| Function | Description |
-|----------|-------------|
-| `room_create()` | Create room (public if no password, private if password given) |
-| `room_list()` | List up to 16 rooms (newest first), includes closed rooms |
-| `room_info()` | Get room details (owner, member count, open/closed) |
-| `room_join()` | Join room (check password for private), broadcast USER_JOINED |
-| `room_leave()` | Leave room, broadcast USER_LEFT |
-| `room_kick()` | Owner kicks member, sends KICKED to target, USER_LEFT to room |
-| `room_is_member()` | Check if user is in room |
-
-**Room Rules**:
-- Creating room does NOT auto-join; must send ROOM_JOIN
-- One room per session
-- Private room = non-empty password
-- Closed room (`is_open=0`) rejects joins and item creation
-
-#### 5.3.3 Item Module (`item.c`)
-
-| Function | Description |
-|----------|-------------|
-| `item_create()` | Create PENDING item in current room (seller or owner) |
-| `item_delete()` | Soft delete PENDING item (status → DELETED) |
-| `item_list()` | List items in room (max 4), filter by status |
-| `item_search()` | Search items by keyword, time range, status |
-| `item_get_next()` | Get next eligible PENDING item for room |
-
-**Item Status Flow**:
-```
-PENDING → ACTIVE → SOLD (has winner)
-                → UNSOLD (no bids)
-PENDING → DELETED (soft delete by seller/owner)
-```
-
-**Visibility**:
-- Public rooms: any logged-in user can list/search
-- Private rooms: only current members can see items
-
-#### 5.3.4 Auction Module (`auction.c`) - Core Engine
-
-The auction engine runs in-memory with a linked list of active auctions. It is the **sole authority** for auction rules.
-
-**Data Structure**:
-```c
-typedef struct AuctionNode {
-    ActiveAuction auction;  // room_id, item_id, seller_id, prices, ends_at, etc.
-    struct AuctionNode *next;
-} AuctionNode;
-```
-
-**Key Functions**:
-
-| Function | Description |
-|----------|-------------|
-| `auction_init()` | Initialize engine |
-| `auction_recover(now)` | Reload ACTIVE items from DB on startup |
-| `auction_start_next(room_id, now)` | Start next eligible PENDING item |
-| `auction_bid(user_id, item_id, amount, now)` | Process bid with validation |
-| `auction_buy_now(user_id, item_id, now)` | Immediate purchase at buy_now_price |
-| `auction_finish(room_id, now)` | Finalize expired auction (SOLD/UNSOLD) |
-| `auction_tick(now)` | Called every 100ms: check deadlines, send warnings, start items |
-| `auction_next_deadline()` | Return nearest deadline for epoll timeout |
-
-**Auction Rules Enforced**:
-1. One ACTIVE item per room (enforced by DB unique index + in-memory check)
-2. Min bid increment: 10,000 VND
-3. Seller cannot bid on own item
-4. Only room members may bid
-5. Anti-sniping: bid within 30s of deadline → extend to now + 30s
-6. Bid ≥ Buy Now price → executes as Buy Now at buy_now_price
-7. On expiry: highest bidder wins (SOLD) or UNSOLD
-8. Next item starts immediately (same tick)
-9. Queue order: scheduled_start → created_at → id
-10. Timer tick: every 100ms
-
-**Restart Recovery** (`auction_recover`):
-1. Load all ACTIVE items from DB
-2. For each:
-   - If deadline passed while down → finalize as SOLD/UNSOLD now
-   - If deadline in future → resume in memory with same price, leader, extended deadline
-3. Start pending items whose scheduled_start passed
-
-#### 5.3.5 History Module (`history.c`)
-
-| Function | Description |
-|----------|-------------|
-| `history_list(user_id, filter)` | Get finished items (SOLD/UNSOLD) where user was seller, winner, or bidder |
-| `history_stats(user_id)` | Get stats: rooms_joined, bids_placed, items_won, total_spent, items_sold, total_earned |
-
-**Filters**: `all` (default), `bid`, `won`, `sold`
+The server saves both deadlines. Time offline counts toward the two minutes. A restart keeps the original deadline. If both deadlines have passed, an item counts as finished only if it ended before the room deadline.
 
 ---
 
-## 6. Client Implementation
+## 7. Current testing status
 
-### 6.1 CLI Client (`client/client.c`)
+The December 12 tests ran in a temporary Ubuntu 24.04 ARM64 container with Python 3.12 and PySide6 Essentials 6.12.1. The macOS test used PySide6 6.10.3 and a native C client connected to the Linux server. Both GUI tests ran without a visible screen.
 
-The CLI client is an interactive terminal program with non-blocking I/O using `poll()`.
+### 7.1 Test results
 
-#### 6.1.1 Main Loop (`session_loop`)
+| Test suite | Result |
+|---|---:|
+| Buffer unit tests | ✅ 6,654 checks passed |
+| Frame unit tests | ✅ 35 checks passed |
+| Protocol unit tests | ✅ 92,518 checks passed |
+| Timer unit tests | ✅ 44,334 checks passed |
+| Account tests | ✅ 15/15 |
+| Database tests | ✅ 8/8 |
+| Room tests | ✅ 20/20 |
+| Item tests | ✅ 27/27 |
+| Auction tests | ✅ 29/29 |
+| History tests | ✅ 31/31 |
+| Server core integration | ✅ 30/30 |
+| Real server integration | ✅ 20/20 |
+| C client integration | ✅ Passed |
+| Regression tests | ✅ 6/6 |
+| Stress tests | ✅ 11/11 |
+| [GUI transport](../tests/integration/ui_integration_test.py) | ✅ Passed with the compiled C client |
+| [Two GUI windows](../tests/integration/qt_gui_test.py) | ✅ Passed on Linux and macOS |
+| Full two-minute test | ✅ The buyer received the room closure message after 120.138 seconds |
+| Linux `make test` | ✅ Passed, including Qt |
+| Linux `make SAN=1 test` | ✅ Passed with AddressSanitizer and UndefinedBehaviorSanitizer |
+| macOS `make BUILD=build-macos client unit` | ✅ Passed |
 
-```
-while (true) {
-    1. Check ping deadlines (heartbeat 20s, manual ping 10s timeout)
-    2. If no pending command and stdin has line → parse and send
-    3. poll() for: stdin, socket, next timer deadline
-    4. If socket readable → recv(), parse frames, handle responses/events
-    5. If stdin readable → read line into buffer
-}
-```
+The four core test programs completed **143,541 checks**. All **130 business test cases** passed. The room and item cases now include checks for automatic entry, rollback and owner-only listing. Valgrind was not run in this update.
 
-#### 6.1.2 Command Parsing (`cli.c`)
+The two-window test covers login, private-room access, queued item deletion, search, a late join, a rejected bid, a valid bid, deadline extension, Buy Now, expiry without bids, history, statistics, removal, password change, logout and reconnect. It fills in the real forms and supplies the Yes answers for deletion and purchase. Both Linux runs included the Qt test. On machines without PySide6 the Makefile can report a skip.
 
-- Reads line from stdin
-- Splits by first space: `COMMAND key1=value1 key2=value2 ...`
-- Values with spaces must be quoted: `name="My Item"`
-- Escape sequences: `\"` for quote, `\\` for backslash
-- Builds `msg_t` structure with `msg_set()`
+A separate timed Linux check let a late bid reset the countdown to 30 seconds. Both clients stayed connected through the heartbeat, received the winner and switched to the next queued item. The buyer's statistics recorded the win.
 
-#### 6.1.3 Frame Send/Receive
+### 7.2 Stress test results
 
-- **Send**: `msg_write_frame()` → `send_all()` (handles partial writes)
-- **Receive**: `frame_buf_append()` → `frame_buf_pop()` → `proto_parse()` → `receive_payload()`
+I ran `make stress100` against the real server.
 
-#### 6.1.4 Heartbeat and Clock Sync
+| Metric | Measured result |
+|---|---:|
+| Concurrent test clients | 100 |
+| Total room members including seller | 101 |
+| Concurrent bidders | 20 |
+| PING requests | 1,000 |
+| Failed PING requests | 0 |
+| Average PING latency | 0.435 ms |
+| Maximum PING latency | 3.334 ms |
+| PING throughput | 27,301 requests/s |
+| Total test duration | 4.362 seconds |
+| Test stages passed | 11/11 |
 
-- **Heartbeat**: Send `PING` every 20 seconds (`HEARTBEAT_MS`)
-- **Ping Timeout**: If no reply in 10 seconds (`PING_TIMEOUT_MS`) → disconnect
-- **Clock Sync**: On LOGIN, PING reply, and auction events:
-  - `offset = server_time - local_monotonic_time`
-  - Display countdown: `ends_at - (local_now + offset)`
-  - Never trust local clock alone
+These results were measured inside a local Linux container. Performance across a real network may differ.
 
-#### 6.1.5 Machine Mode (`--machine`)
+### 7.3 Concurrent bidding
 
-- Output format: Strict `RES`/`EVT` frames terminated by blank line
-- Used by GUI client subprocess
-- Human messages on stderr, machine frames on stdout
+One particularly important test sent 20 identical bids at nearly the same time.
 
-### 6.2 GUI Client (`client/gui/ui.py`)
+| Result | Count |
+|---|---:|
+| Accepted bids | 1 |
+| Rejected bids | 19 |
+| Unexpected responses | 0 |
 
-The GUI is a PySide6 application that launches the C client as a subprocess.
+This confirms that the server handled this concurrent bidding scenario correctly.
 
-#### 6.2.1 Architecture
+### 7.4 Regression tests
 
-```
-┌─────────────────┐     stdin/stdout      ┌──────────────────┐
-│  PySide6 GUI    │◄─────────────────────►│  C Client Sub-   │
-│  (ui.py)        │   Machine mode        │  process         │
-│                 │   (RES/EVT frames)    │  (auction_client)│
-└────────┬────────┘                       └────────┬─────────┘
-         │                                         │
-         │ Qt Signals/Slots                        │ TCP
-         ▼                                         ▼
-   ┌─────────────┐                         ┌─────────────┐
-   │ UI Thread   │                         │   Server    │
-   │ (widgets,   │                         │ (auction_   │
-   │  tables)    │                         │  server)    │
-   └─────────────┘                         └─────────────┘
-```
+All six groups in [regression_test.py](../tests/integration/regression_test.py) passed in the normal and sanitizer runs.
 
-#### 6.2.2 Key Components
+1. A second buyer used Buy Now after the first buyer bid. The test checked the winner, price, next item, seller return and a forced server stop.
+2. While the seller was away, bids counted. The room closed at its deadline. The completed sale stayed and unfinished items had no winner.
+3. Only the owner could list items in public and private rooms.
+4. Private items stayed hidden from users outside the room.
+5. Other members received `USER_LEFT` on logout and disconnect.
+6. Active auctions continued or ended correctly after a normal server restart.
 
-| Component | Description |
-|-----------|-------------|
-| `App` class | Main window with tabs: Lobby, Auction, History |
-| `_ClientBridge` | QObject in separate thread, parses frames from C client stdout |
-| `_send_raw()` | Writes command lines to C client stdin |
-| `_dispatch()` | Routes `RES`/`EVT` to callback handlers |
-| `_handle_event()` | Processes events: NEW_BID, ITEM_SOLD, TIME_WARNING, etc. |
+The normal tests check for 120 seconds on the room timer, then move the deadline in a test database to save time. Both GUI tests checked that the countdown appeared when the seller left and disappeared when the seller returned. The Linux GUI test also checked the return to the lobby when the room closed.
 
-#### 6.2.3 Tabs
+**Full two-minute test.** The first item sold for 110,000 VND while the seller was away. The server accepted a bid of 150,000 VND on the next item at 115 seconds. The buyer received the room closure message at 120.138 seconds. Both bids counted. Only the first item had a winner. The server refused later bids and Buy Now.
 
-1. **Lobby**: Account (register/login/logout), Rooms (list, create, join, leave, kick)
-2. **Auction**: Item list, create/delete/search, bid/buy now controls, live clock
-3. **History**: Filtered history table, statistics panel
-
-#### 6.2.4 Event Handling
-
-Events update UI in real-time:
-- `NEW_BID` → Update current price, refresh item list, update clock
-- `ITEM_SOLD` / `ITEM_UNSOLD` → Clear auction display, refresh items
-- `TIME_WARNING` → Log warning
-- `USER_JOINED` / `USER_LEFT` → Refresh room info
-- `KICKED` → Show message, reset room state, go back to lobby
+**Earlier failed check.** During a break, the test clock counted 115 seconds while the server clock advanced by more than 40 minutes. The room had already closed when the test sent the bid. All six groups passed when the test ran without a break.
 
 ---
 
-## 7. Common Library (`common/`)
+### 7.5 Client and protocol review on December 14
 
-The common library is shared by server and both clients.
+The macOS client build, core unit tests and GUI decoder checks passed. A local test with a simulated server checked the exact bytes of a command and a split event followed by a reply. The first run closed the server side first, so the client reported a lost connection. The second run let the client finish first and confirmed a clean exit.
 
-### 7.1 Constants and Definitions (`common.h`)
+For the GUI report, I ran the core tests and GUI decoder checks again. I also checked Connect, a split PING reply, a lost connection, reconnect and Disconnect with an offscreen Qt window, the compiled C client and a simulated server. The first test timed out because it blocked Qt while waiting for data. It passed after I let Qt send the request before reading it.
 
-| Category | Examples |
-|----------|----------|
-| Limits | `MAX_FRAME=65536`, `MAX_FIELDS=32`, `MAX_KEY=32`, `MAX_VALUE=512` |
-| Commands | `CMD_REGISTER`, `CMD_LOGIN`, `CMD_BID`, `CMD_ROOM_CREATE`, ... |
-| Events | `EVT_USER_JOINED`, `EVT_NEW_BID`, `EVT_ITEM_SOLD`, ... |
-| Response Codes | `RES_OK=200`, `RES_BAD_REQUEST=400`, `RES_NOT_LOGGED_IN=401`, ... |
-| Field Names | `F_USERNAME`, `F_PASSWORD`, `F_ROOM_ID`, `F_ITEM_ID`, `F_AMOUNT`, ... |
-
-### 7.2 Message Structures
-
-```c
-typedef struct {
-    char key[MAX_KEY];
-    char val[MAX_VALUE];      // stored unescaped
-} field_t;
-
-typedef struct {
-    msg_kind_t kind;          // MSG_CMD, MSG_RES, MSG_EVT
-    char name[MAX_NAME];      // command name or event name
-    int seq;                  // for CMD and RES
-    int code;                 // for RES only
-    int nfields;
-    field_t fields[MAX_FIELDS];
-} msg_t;
-```
-
-### 7.3 Framing Functions
-
-| Function | Purpose |
-|----------|---------|
-| `send_all(fd, buf, len)` | Write all bytes, retry on partial |
-| `frame_encode(payload, len, out, out_cap)` | Add 4-byte length prefix |
-| `frame_buf_init/append/pop()` | Incremental frame decoder |
-| `frame_peek()` | Inspect buffer without consuming |
-
-### 7.4 Payload Encoding/Decoding
-
-| Function | Purpose |
-|----------|---------|
-| `escape_value(in, out, cap)` | Convert `\n` → `\\n`, `\\` → `\\\\` |
-| `unescape_value(in, out, cap)` | Reverse escaping |
-| `msg_encode(msg, out, cap)` | Serialize msg_t to payload text |
-| `msg_decode(payload, len, msg)` | Parse payload to msg_t |
-| `proto_parse()` | Fast in-place parser for server (modifies buffer) |
-
-### 7.5 Buffer Management (`buf_t`)
-
-Growable byte buffer for socket queues:
-```c
-typedef struct {
-    uint8_t *data;
-    size_t len;    // valid bytes
-    size_t off;    // start offset (lazy compaction)
-    size_t cap;    // allocated size
-    size_t max;    // hard limit (0 = unlimited)
-} buf_t;
-```
-
-Operations: `buf_append()`, `buf_consume()`, `buf_tail()`/`buf_commit()` for zero-copy writes.
-
-### 7.6 Message Writer (`wr_t`)
-
-Zero-copy frame writer:
-```c
-wr_t w = wr_res(&out, seq, 200);    // Reserve frame header
-wr_kv(&w, "key", "%s", value);      // Append fields
-wr_end(&w);                          // Patch length, commit
-```
+The PDF check found one missing error message, `missing_room_id`. After the fix, the final check found all 37 reasons and all 14 diagrams in the PDF. The full Linux tests were last run on December 12.
 
 ---
 
-## 8. Concurrency and Safety
+## 8. Remaining limits
 
-### 8.1 Server Concurrency Model
+### 8.1 Demo and deployment
 
-- **Single-threaded**: No locks needed for server data structures
-- **epoll**: Level-triggered, non-blocking sockets
-- **One thread handles all**: Network I/O, timers, business logic
-- **No race conditions**: All state accessed from main loop only
+- The GUI tests used offscreen windows. A manual check on the presentation display is still useful for text size and layout.
+- TCP traffic is unencrypted. The database stores account and room passwords as salted SHA-256 hashes. Use demo credentials on a trusted network.
+- The system records auction results. It does not transfer money.
+- The [GUI steps](run_guide.md#gui) cover setup and the demo. The root README still contains only the project title.
 
-### 8.2 Client Concurrency
+### 8.2 Lists and recovery
 
-- **CLI**: Single-threaded with `poll()` multiplexing stdin, socket, timers
-- **GUI**: Two threads - Qt main thread (UI) + QProcess thread (network)
-  - Bridge object moves parsed frames to UI thread via Qt signals
+The server currently limits the number of returned records.
 
-### 8.3 Memory Safety
+| Operation | Maximum results |
+|---|---:|
+| Room list | 16 |
+| Item list | 4 |
+| Item search | 4 |
+| Auction history | 20 |
 
-- All buffers have hard limits (`MAX_FRAME`, `MAX_FIELDS`, etc.)
-- `buf_t` enforces `max` capacity
-- `send_all()` and `frame_encode()` check bounds
-- Valgrind and AddressSanitizer clean on all tests
+Users cannot open a second page of results yet.
 
-### 8.4 Database Safety
-
-- All multi-step operations in explicit transactions
-- Prepared statements prevent SQL injection
-- Foreign keys and check constraints enforce integrity
-- `sqlite3_changes()` verifies exact row count affected
+After a forced stop, the server clears old visits when it starts again. If it had already saved a room deadline, it keeps that deadline. If the seller was connected when the server crashed, the server detects the lost visit at restart and starts the two minutes then.
 
 ---
 
-## 9. Testing and Validation
+## 9. Git repository status
 
-### 9.1 Test Suite Overview
+| Property | Current value |
+|---|---|
+| Working branch | `test` |
+| Base commit | `ee94251` from December 8, 2026 |
+| Local changes | GUI, server, tests and documentation are uncommitted |
+| Tracking reference | Base commit matches the local `origin/test` reference |
 
-| Suite | Command | Coverage |
-|-------|---------|----------|
-| Core Unit | `make unit` | Buffer, framing, protocol, timer (163k+ checks) |
-| Business Unit | `make unit-business` | Account, room, item, auction, history, DB (130 tests) |
-| Stub Integration | `make itest-stub` | Network core with stub modules (30 tests) |
-| Real Integration | `make itest` | Full server with real modules (20 tests) |
-| C Client | `make itest-client` | CLI client against real server |
-| GUI Transport | `make itest-ui` | Python GUI protocol layer |
-| GUI Window | `make itest-qt` | Full PySide6 window (offscreen) |
-| Regression | `make itest-regression` | Private rooms, USER_LEFT, restart recovery |
-| Stress | `make stress` | 50-100 concurrent clients |
-| Memory | Valgrind | Zero leaks, zero errors |
-| Sanitizers | `make SAN=1 test` | ASan/UBSan clean |
+### Branch overview
 
-### 9.2 Stress Test Results (Representative)
+| Branch | Current purpose |
+|---|---|
+| `main` | Initial repository with README and license |
+| `client` | Client development |
+| `local/auction-server` | Earlier local server implementation |
+| `origin/feature/database` | Database and business logic development |
+| `origin/feature/server-core` | Network server development |
+| `origin/integration/server` | Integrated server implementation |
+| `test` | Combined server, client, common modules, tests and documentation |
 
-| Metric | 50 Clients | 100 Clients |
-|--------|------------|-------------|
-| Room Members | 51 | 101 |
-| Mean PING Latency | 1.1 ms | 1.6 ms |
-| Max PING Latency | 6.7 ms | 11.1 ms |
-| PING Throughput | 16,858/s | 18,983/s |
-| Stages Passed | 11/11 | 11/11 |
+These are the locally available Git references. I did not refresh them from GitHub.
 
-### 9.3 Key Correctness Properties Verified
-
-- Concurrent identical bids: exactly 1 accepted, 19 rejected
-- Anti-sniping extension works correctly
-- Server restart recovers auctions properly
-- Private room visibility enforced
-- USER_LEFT emitted on disconnect/logout/kick
-- No memory leaks or sanitizer diagnostics
+**The `test` branch contains the most complete integrated implementation currently available in the workspace.**
 
 ---
 
-## 10. Build System
+## 10. Work log
 
-### 10.1 Makefile Targets
+| Date | Work completed | Evidence |
+|---|---|---|
+| 2026-12-12 | Reviewed the initial version. The GUI stopped at startup and the transport test was missing. | Original C client and server checks passed. The original full test failed. |
+| 2026-12-12 | Connected the GUI to the C client, restored the three tabs, added live updates and fixed reconnect handling. | Two-window tests passed on Linux and macOS. |
+| 2026-12-12 | Made room creation and owner entry one operation. Restricted item creation to the owner in the room. | Unit and TCP tests covered public and private rooms, duplicate entry, rollback, owner re-entry and rejected listings. |
+| 2026-12-12 | Updated the C client help, demo guide, test targets, stress test and regression tests. | Normal and sanitizer suites passed. All 11 stress stages passed. |
+| 2026-12-12 | Added a two-minute limit for the seller to return. Kept bidding and Buy Now open. Added room notices and a countdown to the GUI. | All six test groups passed on Linux. The tests covered two buyers, seller return, room closure and restart. |
+| 2026-12-12 | Checked the full two minutes and the new countdown on Linux and macOS. | The server accepted a bid at 115 seconds. Both GUI tests passed. |
+| 2026-12-12 | Updated the [demo guide](run_guide.md) and this report in B1 English. | Added steps for checking both timers and the Buy Now result. |
+| 2026-12-14 | Reviewed the old slides and wrote the [client and protocol design](client.pdf) in B1 English. Added GUI layouts, design diagrams and the full message tables. | The 16-page PDF built successfully. All 14 diagrams were checked. The message names and error reasons match the code. |
+| 2026-12-14 | Rewrote the notes as a 28-page design report using the Group 07 document as a guide. Added screen specifications, code and test references, and two appendices. | LaTeX built without warnings. Checked the page links for 49 headings, 14 figures and 27 tables. Checked the message lists against the code. |
+| 2026-12-14 | Made the [client notes](client.pdf) personal. Removed the cover and group details. Used the default LaTeX font for the text and diagram labels. Added review questions. | The 27-page PDF starts with the contents. Checked all 90 entries in the contents and lists. Compared the drawings with all three Qt tabs offscreen. |
+| 2026-12-14 | Updated the [client report](client.pdf) and architecture diagram to show the GUI as the only user interface for the demo. Explained how Qt starts the C client and reconnects. | Checked the 27-page PDF, 14 diagrams and protocol tables. Tested the GUI connection with a simulated server. |
 
-```makefile
-all              # Build server (build/auction_server)
-client           # Build CLI client (build/auction_client)
-unit             # Run core unit tests
-unit-business    # Run business logic unit tests
-itest            # Real server integration tests
-itest-stub       # Stub integration tests
-itest-client     # C client integration tests
-itest-ui         # GUI transport tests
-itest-qt         # GUI window tests
-itest-regression # Regression tests
-stress           # Stress test (50 clients default)
-stress100        # Stress test (100 clients)
-test             # Full test suite
-clean            # Remove build directories
-```
+## 11. Decisions and old data
 
-### 10.2 Build Configuration
+- **Task allocation.** The [proposed split](client.pdf#page=26) gives the client and protocol role 8.25 of the group's 24 fixed points. It counts the full GUI and stream points and one quarter of shared features. The team needs to confirm the split and agree on advanced features.
+- **Seller role.** Keep one seller per room. Any signed-in user outside a room can create one.
+- **Seller away.** Keep bids and Buy Now open for up to two minutes. Keep completed sales. Cancel unfinished and waiting items if the seller stays away.
+- **Older databases.** In the old version, Alice could create a room and Bob could add a phone there as a buyer. An old database may still list Bob as the seller of that phone. This update leaves old seller names and IDs in place. Only Alice can add new items in her room.
 
-```makefile
-CC      ?= cc
-CFLAGS  ?= -O2 -g -std=c11 -D_GNU_SOURCE -Wall -Wextra -Wshadow \
-           -Wconversion -Wno-sign-conversion -Werror
-LDLIBS  += -lsqlite3 -lcrypto
-```
+A new demo database has no old listings. No decision is needed for that demo. Before using an old database, check if it has waiting items from buyers and decide whether to keep those items.
 
-- Sanitizer build: `make SAN=1` (adds ASan + UBSan)
-- Separate build directories: `build/` (normal), `build-san/` (sanitizer)
+## 12. Next checks
 
----
-
-## 11. Deployment Requirements
-
-### 11.1 Server (Linux)
-
-- Linux kernel with epoll (standard on all modern Linux)
-- SQLite3 development library
-- OpenSSL development library (libcrypto)
-- GCC or Clang with C11 support
-
-### 11.2 CLI Client (Cross-platform)
-
-- POSIX sockets (Linux, macOS, *BSD)
-- Same libraries as server
-
-### 11.3 GUI Client
-
-- Python 3.10+
-- PySide6 (install via `pip install -r client/gui/requirements.txt`)
-- C client binary must be built first (`make client`)
-
----
-
-## 12. Container-Based Testing with Kiri
-
-Kiri (https://github.com/libracoder/kiri) is a lightweight, fast container runtime that speaks the Docker Engine API. It works on macOS, Windows (WSL2), and Linux, making it ideal for testing this Linux-only server on any platform.
-
-### 12.1 Kiri Setup for This Project
-
-```bash
-# Install Kiri (macOS with Homebrew)
-brew install --cask libracoder/kiri/kiri   # Desktop app
-# OR headless CLI + daemon:
-brew install libracoder/kiri/kiri && brew services start kiri && kiri setup
-
-# Verify it works
-docker --context kiri run --rm alpine echo hello
-```
-
-### 12.2 Build and Test in Kiri Container
-
-Create a `Dockerfile` in the project root:
-
-```dockerfile
-# Dockerfile.test
-FROM ubuntu:24.04
-
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libsqlite3-dev \
-    libssl-dev \
-    python3 \
-    python3-venv \
-    make \
-    valgrind \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /workspace
-COPY . .
-
-# Build normal and sanitizer versions
-RUN make clean && make -j$(nproc) all client
-RUN make clean && SAN=1 make -j$(nproc) all client
-```
-
-Build the test image:
-```bash
-docker --context kiri build -t auction-test -f Dockerfile.test .
-```
-
-### 12.3 Running Tests in Kiri
-
-```bash
-# Run full test suite (mount source for live rebuilds)
-docker --context kiri run --rm \
-    -v $(pwd):/workspace \
-    -w /workspace \
-    auction-test \
-    make test
-
-# Run stress test with 100 clients
-docker --context kiri run --rm \
-    -v $(pwd):/workspace \
-    -w /workspace \
-    auction-test \
-    make stress100
-
-# Run with Valgrind
-docker --context kiri run --rm \
-    -v $(pwd):/workspace \
-    -w /workspace \
-    auction-test \
-    bash -c 'for t in db account room item auction history; do valgrind --leak-check=full --error-exitcode=1 build/test_$t || exit 1; done'
-
-# Run with AddressSanitizer + UBSan
-docker --context kiri run --rm \
-    -v $(pwd):/workspace \
-    -w /workspace \
-    auction-test \
-    make SAN=1 test
-```
-
-### 12.4 Persistent Database for Server Testing
-
-```bash
-# Create a named volume for database persistence across restarts
-docker --context kiri volume create auction-db
-
-# Run server with persistent database
-docker --context kiri run -d \
-    --name auction-server \
-    -p 9000:9000 \
-    -v auction-db:/data \
-    -v $(pwd):/workspace \
-    -w /workspace \
-    auction-test \
-    ./build/auction_server --db /data/auction.db --log /data/server.log --log-level info
-
-# Test server restart recovery
-docker --context kiri stop auction-server
-docker --context kiri start auction-server
-```
-
-### 12.5 Multi-Container Integration Testing
-
-```bash
-# Using docker-compose.yml for full stack test
-cat > docker-compose.test.yml <<'EOF'
-version: '3.8'
-
-services:
-  server:
-    build:
-      context: .
-      dockerfile: Dockerfile.test
-    command: ./build/auction_server --db /data/auction.db --log /data/server.log
-    ports:
-      - "9000:9000"
-    volumes:
-      - auction-db:/data
-      - .:/workspace
-    healthcheck:
-      test: ["CMD", "bash", "-c", "echo 'PING 1' | nc -w 1 localhost 9000 | head -1 | grep -q 'RES 1 200'"]
-      interval: 2s
-      timeout: 3s
-      retries: 10
-
-  client-cli:
-    build:
-      context: .
-      dockerfile: Dockerfile.test
-    depends_on:
-      server:
-        condition: service_healthy
-    command: |
-      bash -c '
-        ./build/auction_client server 9000 --machine <<CMDS
-        register username=testuser password=testpass123
-        login username=testuser password=testpass123
-        room_create name="Test Room"
-        room_join room_id=1
-        item_create name="Test Item" start_price=1000 buy_now_price=5000 duration_sec=60 scheduled_start=0
-        bid item_id=1 amount=2000
-        buy_now item_id=1
-        history filter=all
-        stats
-        quit
-        CMDS
-      '
-
-  stress:
-    build:
-      context: .
-      dockerfile: Dockerfile.test
-    depends_on:
-      server:
-        condition: service_healthy
-    command: python3 tools/stress_test.py ./build/auction_server 50
-
-volumes:
-  auction-db:
-EOF
-
-# Run integration test
-docker --context kiri compose -f docker-compose.test.yml up --build --abort-on-container-exit
-```
-
-### 12.6 Kiri-Specific Advantages for This Project
-
-| Feature | Benefit for Auction System Testing |
-|---------|-----------------------------------|
-| **Fast startup** (~2.5ms container start) | Rapid test iteration cycles |
-| **Docker API compatible** | Existing `docker` CLI, Compose, buildx work unchanged |
-| **VM sleeps when idle** | Zero resource usage between test runs |
-| **Local domains (`.kiri.local`)** | Easy access to server via `http://auction-server.kiri.local` |
-| **Linux on all platforms** | Test epoll-based server on macOS/Windows without separate VM |
-| **Kubernetes support** | `kiri k8s start` for K8s deployment testing |
-| **Import from Docker Desktop** | `kiri import` migrates existing images/volumes |
-
----
-
-## 13. Summary
-
-This online auction system demonstrates:
-
-1. **Robust Network Programming**: Custom length-prefixed framing, proper TCP stream handling, epoll-based event loop
-2. **Clean Architecture**: Separation of transport, protocol, business logic, and UI layers
-3. **Real-time Features**: Server-push events, anti-sniping, live countdown with clock sync
-4. **Data Integrity**: SQLite with constraints, transactions, restart recovery
-5. **Concurrency Safety**: Single-threaded server eliminates locks; proper buffer bounds
-6. **Comprehensive Testing**: Unit, integration, stress, memory, sanitizer validation
-7. **Production Quality**: Structured logging, graceful shutdown, configurable timeouts
-8. **Container-Native Testing**: Full Kiri/Docker workflow for CI/CD and cross-platform validation
-
-The system is ready for demonstration, containerized testing, and further development.
+1. Test the [GUI demo](run_guide.md#gui) on separate physical computers before the defense. Check the text size and both timers on the presentation display.
+2. Add pages to the lists if the demo needs more results.
+3. Review the local changes before committing or merging them.

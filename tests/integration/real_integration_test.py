@@ -106,6 +106,7 @@ def test_real_server():
 
                 room_id = int(result["room_id"])
 
+                assert int(result["owner_id"]) == int(seller_info["user_id"])
                 assert room_id > 0
                 print("[PASS] 05 Create room")
 
@@ -120,12 +121,6 @@ def test_real_server():
                 print("[PASS] 06 List rooms")
 
                 # TEST 7: Join room
-                request_ok(
-                    seller,
-                    "ROOM_JOIN",
-                    room_id=room_id
-                )
-
                 request_ok(
                     buyer,
                     "ROOM_JOIN",

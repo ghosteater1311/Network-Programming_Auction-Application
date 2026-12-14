@@ -244,12 +244,6 @@ def run_stress_test():
 
                 room_id = int(result["room_id"])
 
-                request_ok(
-                    seller,
-                    "ROOM_JOIN",
-                    room_id=room_id
-                )
-
                 print(f"[PASS] Room created: {room_id}")
 
 

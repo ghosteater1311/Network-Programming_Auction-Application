@@ -115,12 +115,12 @@ itest-client: $(BUILD)/auction_server $(BUILD)/auction_client
 	python3 tests/integration/client_integration_test.py $^
 
 # Python GUI transport (no display needed)
-itest-ui: $(BUILD)/auction_server
-	python3 tests/integration/ui_integration_test.py $(BUILD)/auction_server
+itest-ui: $(BUILD)/auction_server $(BUILD)/auction_client
+	python3 tests/integration/ui_integration_test.py $^
 
 # PySide6 window (offscreen; skips when PySide6 is not installed)
-itest-qt: $(BUILD)/auction_server
-	python3 tests/integration/qt_gui_test.py $(BUILD)/auction_server
+itest-qt: $(BUILD)/auction_server $(BUILD)/auction_client
+	python3 tests/integration/qt_gui_test.py $^
 
 # Private-room visibility, USER_LEFT and restart recovery
 itest-regression: $(BUILD)/auction_server

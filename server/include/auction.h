@@ -113,6 +113,9 @@ int auction_finish(
     int64_t now
 );
 
+/* Remove a closed room from the live auction list after the database commit. */
+void auction_room_closed(int64_t room_id, int64_t deadline_ms);
+
 /* Process auction timers and scheduled items. */
 void auction_tick(
     int64_t now

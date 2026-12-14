@@ -64,6 +64,13 @@ int main(void)
     );
 
     assert(public_room_id > 0);
+    assert(room_is_member(owner_id, public_room_id) == 1);
+    assert(room_get_member_count(public_room_id, &count) == ROOM_OK && count == 1);
+    assert(room_create(owner_id, "Blocked", "", NULL, &temp_id) == ROOM_CONFLICT);
+    assert(temp_id == 0);
+    assert(room_list(rooms, 100, &count) == ROOM_OK && count == 1);
+    assert(room_is_member(owner_id, public_room_id) == 1);
+    assert(room_leave(owner_id) == ROOM_OK);
 
     printf("[PASS] 01 Create public room\n");
 
@@ -80,6 +87,8 @@ int main(void)
     );
 
     assert(private_room_id > 0);
+    assert(room_is_member(owner_id, private_room_id) == 1);
+    assert(room_leave(owner_id) == ROOM_OK);
 
     printf("[PASS] 02 Create private room\n");
 

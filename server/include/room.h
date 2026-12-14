@@ -29,9 +29,10 @@ typedef struct {
     int member_count;
 
     int64_t created_at;
+    int64_t closes_at_ms;   /* 0 while the owner is present */
 } Room;
 
-/* Create a new auction room. */
+/* Create a room and join its owner in a single transaction. */
 int room_create(
     int64_t owner_id,
     const char *name,
@@ -39,6 +40,12 @@ int room_create(
     const char *password,
     int64_t *room_id
 );
+
+/* Check the deadline even between timer ticks. */
+int room_is_open(int64_t room_id);
+
+/* Close the next due room atomically. Zero id means none are due. */
+int room_close_due(int64_t now_ms, int64_t *room_id, int64_t *deadline_ms);
 
 /* Retrieve room information. */
 int room_get_info(

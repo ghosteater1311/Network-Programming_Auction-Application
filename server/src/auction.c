@@ -373,6 +373,9 @@ int auction_start_next(
     if (rc != AUCTION_NOT_FOUND)
         return AUCTION_ERROR;
 
+    if (!room_is_open(room_id))
+        return AUCTION_CONFLICT;
+
     /* Retrieve the next eligible pending item. */
     Item item;
 
@@ -567,6 +570,10 @@ int auction_bid(
     /* Prevent sellers from bidding on their own items. */
     if (user_id == auction->seller_id)
         return AUCTION_FORBIDDEN;
+
+    /* Reject requests at the room deadline, even before the next timer tick. */
+    if (!room_is_open(auction->room_id))
+        return AUCTION_CONFLICT;
 
     /* Verify room membership. */
     if (room_is_member(
@@ -773,6 +780,10 @@ int auction_buy_now(
     /* Prevent sellers from purchasing their own items. */
     if (user_id == auction->seller_id)
         return AUCTION_FORBIDDEN;
+
+    /* Reject requests at the room deadline, even before the next timer tick. */
+    if (!room_is_open(auction->room_id))
+        return AUCTION_CONFLICT;
 
     /* Verify room membership. */
     if (room_is_member(
@@ -1090,6 +1101,34 @@ fail:
     db_rollback();
 
     return AUCTION_ERROR;
+}
+
+void auction_room_closed(int64_t room_id, int64_t deadline_ms)
+{
+    AuctionNode **link = &g_auctions;
+    while (*link && (*link)->auction.room_id != room_id)
+        link = &(*link)->next;
+    if (!*link)
+        return;
+
+    AuctionNode *node = *link;
+    ActiveAuction active = node->auction;
+    *link = node->next;
+    free(node);
+
+    /* The last item may have ended naturally before the room closed. */
+    if (g_event_callback && active.ends_at * 1000 < deadline_ms) {
+        AuctionEvent event = {
+            .type = active.highest_bidder_id ? AUCTION_EVENT_ITEM_SOLD : AUCTION_EVENT_ITEM_UNSOLD,
+            .room_id = room_id,
+            .item_id = active.item_id,
+            .user_id = active.highest_bidder_id,
+            .amount = active.highest_bidder_id ? active.current_price : 0,
+            .ends_at = active.ends_at,
+            .server_time = deadline_ms / 1000
+        };
+        g_event_callback(&event);
+    }
 }
 
 /* Process auction timers and scheduled items. */

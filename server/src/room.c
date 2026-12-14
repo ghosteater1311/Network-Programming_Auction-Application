@@ -210,15 +210,30 @@ int room_create(
             goto cleanup;
     }
 
-    rc = sqlite3_step(stmt);
+    /* No room should survive if its owner cannot join. */
+    if (db_begin() != 0)
+        goto cleanup;
 
-    if (rc == SQLITE_DONE)
-        *room_id = sqlite3_last_insert_rowid(db);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+        db_rollback();
+        return ROOM_ERROR;
+    }
+
+    int64_t created = sqlite3_last_insert_rowid(db);
+    result = room_join(owner_id, created, password);
+    if (result != ROOM_OK || db_commit() != 0) {
+        db_rollback();
+        return result != ROOM_OK ? result : ROOM_ERROR;
+    }
+
+    *room_id = created;
+    return ROOM_OK;
 
 cleanup:
     sqlite3_finalize(stmt);
-
-    return rc == SQLITE_DONE ? ROOM_OK : ROOM_ERROR;
+    return ROOM_ERROR;
 }
 /* Read room information from a SQLite result row. */
 static void read_room(sqlite3_stmt *stmt, Room *room)
@@ -252,6 +267,7 @@ static void read_room(sqlite3_stmt *stmt, Room *room)
     room->is_open = sqlite3_column_int(stmt, 5);
     room->created_at = sqlite3_column_int64(stmt, 6);
     room->member_count = sqlite3_column_int(stmt, 7);
+    room->closes_at_ms = sqlite3_column_int64(stmt, 8);
 }
 
 int room_get_info(int64_t room_id, Room *room)
@@ -271,8 +287,8 @@ int room_get_info(int64_t room_id, Room *room)
         "r.is_open, r.created_at, "
         "(SELECT COUNT(*) FROM room_visits v "
         "WHERE v.room_id = r.id "
-        "AND v.left_at IS NULL) "
-        "FROM rooms r "
+        "AND v.left_at IS NULL), d.closes_at_ms "
+        "FROM rooms r LEFT JOIN room_deadlines d ON d.room_id = r.id "
         "WHERE r.id = ?;";
 
     sqlite3_stmt *stmt = NULL;
@@ -332,8 +348,8 @@ int room_list(
         "r.is_open, r.created_at, "
         "(SELECT COUNT(*) FROM room_visits v "
         "WHERE v.room_id = r.id "
-        "AND v.left_at IS NULL) "
-        "FROM rooms r "
+        "AND v.left_at IS NULL), r.closes_at_ms "
+        "FROM open_rooms r "
         "ORDER BY r.created_at DESC, r.id DESC "
         "LIMIT ?;";
 
@@ -562,7 +578,7 @@ int room_join(
     const char *insert_sql =
         "INSERT INTO room_visits "
         "(room_id, user_id) "
-        "VALUES (?, ?);";
+        "SELECT id, ?2 FROM open_rooms WHERE id = ?1;";
 
     if (sqlite3_prepare_v2(
             db, insert_sql, -1, &stmt, NULL
@@ -585,9 +601,9 @@ int room_join(
 
     sqlite3_finalize(stmt);
 
-    return rc == SQLITE_DONE
-        ? ROOM_OK
-        : ROOM_ERROR;
+    if (rc != SQLITE_DONE)
+        return ROOM_ERROR;
+    return sqlite3_changes(db) == 1 ? ROOM_OK : ROOM_FORBIDDEN;
 }
 
 int room_leave(int64_t user_id)
@@ -683,4 +699,77 @@ int room_kick(
         return ROOM_NOT_FOUND;
 
     return room_leave(target_user_id);
+}
+int room_is_open(int64_t room_id)
+{
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(db_get(), "SELECT 1 FROM open_rooms WHERE id = ?;",
+                           -1, &stmt, NULL) != SQLITE_OK)
+        return 0;
+    int open = sqlite3_bind_int64(stmt, 1, room_id) == SQLITE_OK &&
+               sqlite3_step(stmt) == SQLITE_ROW;
+    sqlite3_finalize(stmt);
+    return open;
+}
+
+/* Statements use ?1 for the room and ?2 for its deadline in milliseconds. */
+static int close_step(const char *sql, int64_t room_id, int64_t deadline)
+{
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(db_get(), sql, -1, &stmt, NULL) != SQLITE_OK)
+        return 0;
+    int ok = sqlite3_bind_int64(stmt, 1, room_id) == SQLITE_OK &&
+             (sqlite3_bind_parameter_count(stmt) == 1 ||
+              sqlite3_bind_int64(stmt, 2, deadline) == SQLITE_OK) &&
+             sqlite3_step(stmt) == SQLITE_DONE;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+int room_close_due(int64_t now_ms, int64_t *room_id, int64_t *deadline_ms)
+{
+    *room_id = 0;
+    *deadline_ms = 0;
+    sqlite3_stmt *stmt = NULL;
+    const char *sql = "SELECT room_id, closes_at_ms FROM room_deadlines "
+                      "WHERE closes_at_ms <= ? ORDER BY closes_at_ms LIMIT 1;";
+    if (sqlite3_prepare_v2(db_get(), sql, -1, &stmt, NULL) != SQLITE_OK)
+        return ROOM_ERROR;
+    int rc = sqlite3_bind_int64(stmt, 1, now_ms);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_step(stmt);
+    int64_t id = rc == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0;
+    int64_t deadline = rc == SQLITE_ROW ? sqlite3_column_int64(stmt, 1) : 0;
+    sqlite3_finalize(stmt);
+    if (rc == SQLITE_DONE)
+        return ROOM_OK;
+    if (rc != SQLITE_ROW || db_begin() != 0)
+        return ROOM_ERROR;
+
+    /* A slow tick or a restart can cross both deadlines. Honor the earlier one.
+     * Keep bids for statistics. DELETED hides canceled items without erasing rows. */
+    const char *steps[] = {
+        "UPDATE rooms SET is_open=0 WHERE id=?1;",
+        "UPDATE items SET status=CASE WHEN winner_id IS NULL THEN 'UNSOLD' ELSE 'SOLD' END, "
+        "final_price=CASE WHEN winner_id IS NOT NULL THEN current_price END, "
+        "ended_at=COALESCE(ends_at, started_at + duration_sec) "
+        "WHERE room_id=?1 AND status='ACTIVE' AND COALESCE(ends_at, started_at + duration_sec)*1000 < ?2;",
+        "UPDATE items SET status='DELETED', winner_id=NULL, final_price=NULL, ended_at=?2/1000 "
+        "WHERE room_id=?1 AND status IN ('PENDING','ACTIVE');",
+        "UPDATE room_visits SET left_at=MAX(joined_at, ?2/1000) WHERE room_id=?1 AND left_at IS NULL;",
+        "DELETE FROM room_deadlines WHERE room_id=?1;"
+    };
+    for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+        if (!close_step(steps[i], id, deadline)) {
+            db_rollback();
+            return ROOM_ERROR;
+        }
+    }
+    if (db_commit() != 0) {
+        db_rollback();
+        return ROOM_ERROR;
+    }
+    *room_id = id;
+    *deadline_ms = deadline;
+    return ROOM_OK;
 }

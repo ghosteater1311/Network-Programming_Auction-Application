@@ -196,6 +196,8 @@ static int received(Session *s, const msg_view_t *m)
             return -1; 
         }
 
+        /* A heartbeat must never be mistaken for a GUI command reply. */
+        if(automatic && machine_mode && m->code != RES_OK) return -1;
         if(!automatic || m->code != RES_OK) display(m);
         if(m->code != RES_OK) return 0;
         if(!strcmp(name, CMD_LOGIN) || !strcmp(name, CMD_PING)) 
@@ -219,6 +221,17 @@ static int received(Session *s, const msg_view_t *m)
         return -1; 
     }
 
+    if(!machine_mode && msg_view_get(m, "closes_at_ms"))
+    {
+        int64_t remaining = epoch_seconds(msg_view_get(m, "closes_at_ms")) -
+                            epoch_seconds(msg_view_get(m, "server_time_ms"));
+        if(remaining > 0)
+            printf("Seller away. Room closes in %" PRId64 " s unless the seller returns. "
+                   "Bids and Buy Now still count.\n", (remaining + 999) / 1000);
+    }
+    if(!machine_mode && !strcmp(name, EVT_ROOM_CLOSED))
+        puts("Room closed. Unfinished items were canceled. Completed sales still count.");
+
     if(!strcmp(name, CMD_ROOM_JOIN) || !strcmp(name, CMD_ROOM_CREATE) ||
         !strcmp(name, EVT_ITEM_STARTED) || !strcmp(name, EVT_NEW_BID) || !strcmp(name, EVT_TIME_WARNING)) 
     {
@@ -235,7 +248,8 @@ static int received(Session *s, const msg_view_t *m)
         }
     } 
     else if(!strcmp(name, CMD_ROOM_LEAVE) || !strcmp(name, CMD_LOGOUT) ||
-               !strcmp(name, EVT_KICKED) || !strcmp(name, EVT_ITEM_SOLD) || !strcmp(name, EVT_ITEM_UNSOLD)) 
+               !strcmp(name, EVT_ROOM_CLOSED) || !strcmp(name, EVT_KICKED) ||
+               !strcmp(name, EVT_ITEM_SOLD) || !strcmp(name, EVT_ITEM_UNSOLD))
     {
         s->ends_at = 0;
     }
@@ -303,7 +317,7 @@ static int submit(Session *s, char *line)
     int action = cli_command(line, &m);
     if(action == -1) return 1;
     if(action == 2) show_clock(s);
-    if(action != 1) return 0;
+    if(action != 1) return machine_mode ? -1 : 0;
     if(send_command(s, &m)) return -1;
     s->pending = m.seq;
     strcpy(s->command, m.name);

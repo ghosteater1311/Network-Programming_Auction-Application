@@ -11,7 +11,7 @@
 
 int main(void)
 {
-    int64_t owner_id = 0;
+    int64_t member_id = 0;
     int64_t seller_id = 0;
     int64_t outsider_id = 0;
 
@@ -33,9 +33,9 @@ int main(void)
 
     /* Create test accounts. */
     assert(account_register(
-        "owner_test",
+        "member_test",
         "Password123",
-        &owner_id
+        &member_id
     ) == ACCOUNT_OK);
 
     assert(account_register(
@@ -54,7 +54,7 @@ int main(void)
 
     /* Create a public auction room. */
     assert(room_create(
-        owner_id,
+        seller_id,
         "Electronics Auction",
         "Test auction room",
         NULL,
@@ -62,7 +62,7 @@ int main(void)
     ) == ROOM_OK);
 
     assert(room_join(
-        seller_id,
+        member_id,
         room_id,
         NULL
     ) == ROOM_OK);
@@ -391,7 +391,11 @@ int main(void)
 
     printf("[PASS] 24 Deleted item excluded from queue\n");
 
-    /* Test 25: Owner deletes another seller's item. */
+    /* Test 25: Membership alone never grants listing or deletion rights. */
+    assert(item_create(member_id, room_id, "Not mine", "", 1, 10, 60,
+                       now + 240, &temp_id) == ITEM_FORBIDDEN);
+    assert(temp_id == 0);
+    assert(item_delete(member_id, item_id) == ITEM_FORBIDDEN);
     assert(item_create(
         seller_id,
         room_id,
@@ -404,38 +408,29 @@ int main(void)
         &third_item_id
     ) == ITEM_OK);
 
-    assert(room_join(
-        owner_id,
-        room_id,
-        NULL
-    ) == ROOM_OK);
-
     assert(item_delete(
-        owner_id,
+        seller_id,
         third_item_id
     ) == ITEM_OK);
 
-    printf("[PASS] 25 Owner deletes room item\n");
+    printf("[PASS] 25 Only the owner can list and delete items\n");
 
     /* Test 26: Private-room items stay hidden from non-members. */
+    assert(room_leave(seller_id) == ROOM_OK);
+    assert(item_create(seller_id, room_id, "Away", "", 1, 10, 60,
+                       now + 240, &temp_id) == ITEM_FORBIDDEN);
     int64_t private_room_id = 0;
     int64_t private_item_id = 0;
 
     assert(room_create(
-        owner_id,
+        seller_id,
         "Private Auction",
         "Private room for search visibility",
         "secret",
         &private_room_id
     ) == ROOM_OK);
 
-    assert(room_leave(seller_id) == ROOM_OK);
-
-    assert(room_join(
-        seller_id,
-        private_room_id,
-        "secret"
-    ) == ROOM_OK);
+    assert(room_is_member(seller_id, private_room_id) == 1);
 
     assert(item_create(
         seller_id,

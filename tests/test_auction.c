@@ -108,13 +108,7 @@ int main(void)
         &room_id
     ) == ROOM_OK);
 
-    if (!room_is_member(seller_id, room_id)) {
-        assert(room_join(
-            seller_id,
-            room_id,
-            NULL
-        ) == ROOM_OK);
-    }
+    assert(room_is_member(seller_id, room_id) == 1);
 
     assert(room_join(
         bidder_id,
