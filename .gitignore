@@ -44,3 +44,4 @@ venv/
 
 # Logs
 *.log
+docs/client.pdf
