@@ -25,6 +25,7 @@ Based on allocation.png:
 | **Fixed total**     |       | **8.25** | **My estimate before advanced features.** |
 
 
+
 ---
 
 # Group allocation check
@@ -70,7 +71,7 @@ Member C's table assigns 1 point for stream handling, 3 points for the GUI and o
 
 Member C has 8.25 fixed points, which leaves 15.75 for A and B. An equal split is 7.875 points each. Using quarter-point steps, this proposal gives A 7.75 and B 8.00, a difference of 0.25 points. A covers the network and logging core plus selected request-handling work. B covers database and business rules plus selected request-handling work.
 
-Member B's report gives an earlier estimate of 11.75 fixed points and 5.00 advanced points. This balanced proposal changes that estimate. The report does not give a point value for each feature, so the row split for A and B is a proposal based on their roles. The group should confirm it before submission.
+Member B's report gives an earlier estimate of 11.75 fixed points and 5.00 advanced points, with estimates for individual marking-guide items and five advanced features. This balanced proposal changes that estimate. The report does not propose a split of those points between A and B, so the row split for A and B is a proposal based on their roles. The group should confirm it before submission.
 
 The arithmetic is 7.75 for A, plus 8.00 for B, plus 8.25 for C, which equals 24.00 fixed points.
 
@@ -84,7 +85,7 @@ The marking guide lists 2 to 10 points for advanced features, separate from the 
 | Concurrent bid handling and private-room rules | 0.00 | 2.50 | 2.50 |
 | **Advanced total** | **2.50** | **2.50** | **5.00** |
 
-The source report does not split the 5 points by feature. These feature values are also a proposal for the group to confirm.
+Member B's report lists five advanced features at 1.00 point each: SQLite database integration, auction history, user statistics, advanced room management, and item search and scheduling. The feature split above is a different proposal for the group to confirm.
 
 With these advanced points, A has 7.75 + 2.50 = 10.25 proposed points. B has 8.00 + 2.50 = 10.50. C's advanced points are not assigned here.
 
