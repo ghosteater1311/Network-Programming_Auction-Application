@@ -1,38 +1,28 @@
-\frametitle{3. Protocol: Transport \& Framing}
-\small \key{TCP} provides reliable, ordered byte delivery.
-  Our framing reconstructs individual messages from the stream.
-  \par\vspace{0.15cm}\centering
-  \begin{tikzpicture}[x=1cm,y=1cm]
-    \node[strongbox,minimum width=3.7cm,minimum height=0.8cm] (len) at (1.9,0)
-      {4-byte length (big-endian)};
-    \node[box,minimum width=10.5cm,minimum height=0.8cm,anchor=west] at (len.east)
-      {UTF-8 payload: exactly \texttt{length} bytes, maximum 64 KiB};
-  \end{tikzpicture}
-  \raggedright\smallgap
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.53\textwidth}\small
-      \begin{itemize}\setlength{\itemsep}{3pt}
-        \item Read the prefix, validate the size, then wait for the whole payload.
-        \item Process every complete frame; retain leftover bytes for the next read.
-        \item Oversized payload $\Rightarrow$ protocol error and disconnect.
-        \item Payload: one header line, then newline-separated \texttt{key=value} fields.
-      \end{itemize}
-      \smallgap
-      \footnotesize Value escaping: newline $\to$ \texttt{\textbackslash n};
-      backslash $\to$ \texttt{\textbackslash\textbackslash}.
-    \end{column}
-    \begin{column}{0.43\textwidth}
-      \key{Example payload}
-\begin{lstlisting}
+\frametitle{4.2. Message Types: Placing a Bid on the Wire}
+\footnotesize
+  Commands, responses, and events share one TCP connection and arrive in order.
+
+  \vspace{0.08em}
+  \key{Command} \quad {\scriptsize\texttt{<NAME> <seq>} --- Buyer places a 150,000 VND bid}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
 BID 17
 item_id=42
-amount=1510000
+amount=150000
 \end{lstlisting}
-      \smallgap\small\key{Stream tests planned}\\[3pt]
-      One frame sent byte by byte.\\[3pt]
-      Three frames in one \texttt{send()}.\\[3pt]
-      Incomplete and oversized frames.
-    \end{column}
-  \end{columns}
-  \takeaway{Shared C framing code handles both split messages and
-    multiple messages in one TCP read.}
+
+  \key{Response} \quad {\scriptsize\texttt{RES <seq> <code>} --- Server confirms sequence 17 to the sender}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
+RES 17 200
+\end{lstlisting}
+
+  \key{Event} \quad {\scriptsize\texttt{EVT <NAME>} --- Server pushes the price update to all room members (no seq)}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
+EVT NEW_BID
+room_id=1
+item_id=42
+user_id=2
+amount=150000
+ends_at=1766380230
+server_time=1766380200
+\end{lstlisting}
+
