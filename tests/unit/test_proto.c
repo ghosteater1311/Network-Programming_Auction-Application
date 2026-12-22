@@ -1,9 +1,17 @@
+/* =========================================================================
+ * test_proto.c — Unit tests for message parsing and writing (common/common.c)
+ *
+ * Tests: reading CMD/RES/EVT headers, escapes, error codes, size limits,
+ *        numeric fields, writer rules, random round-trips, and fuzz safety.
+ * Output: pass/fail check counts (and fuzz stats) printed by TEST_REPORT("proto").
+ * ========================================================================= */
+
 #include <string.h>
 
 #include "common.h"
 #include "check.h"
 
-/* proto_parse needs payload[plen] writable, so tests parse a private copy. */
+/* Copy text into scratch memory because proto_parse edits the buffer in place. */
 static int parse_str(msg_view_t *m, const char *s, uint8_t *scratch)
 {
     size_t n = strlen(s);
@@ -11,6 +19,7 @@ static int parse_str(msg_view_t *m, const char *s, uint8_t *scratch)
     return proto_parse(m, scratch, n);
 }
 
+/* Parse a CMD request: name, sequence, fields, numeric field, and no-field case. */
 static void test_request(void)
 {
     uint8_t s[256];
@@ -34,6 +43,7 @@ static void test_request(void)
     CHECK_INT(parse_str(&m, "PING 1\n", s), 0);     /* one trailing LF is tolerated */
 }
 
+/* Parse a RES reply (sequence + code) and an EVT event (name only). */
 static void test_response_event(void)
 {
     uint8_t s[256];
@@ -50,6 +60,7 @@ static void test_response_event(void)
     CHECK_INT(m.nf, 2);
 }
 
+/* Escaped newline and backslash are restored; empty values are allowed. */
 static void test_escapes(void)
 {
     uint8_t s[256];
@@ -68,6 +79,7 @@ static void test_escapes(void)
     CHECK_STR(msg_view_get(&m, "b"), "\\");
 }
 
+/* Every malformed header, field, escape, NUL, UTF-8, or duplicate is rejected. */
 static void test_errors(void)
 {
     static const struct { const char *in; int rc; } bad[] = {
@@ -128,6 +140,7 @@ static void test_errors(void)
     CHECK_INT(m.has_seq, 0);
 }
 
+/* Header/field/value size limits at and around the exact boundaries. */
 static void test_limits(void)
 {
     static uint8_t s[4096];
@@ -166,6 +179,7 @@ static void test_limits(void)
     CHECK_INT(proto_parse(&m, s, 102), PROTO_E_HEADER);
 }
 
+/* Parsed field pointers must stay inside the original payload buffer. */
 static void test_pointers_remain_valid(void)
 {
     uint8_t s[128];
@@ -178,6 +192,7 @@ static void test_pointers_remain_valid(void)
     CHECK_INT(msg_view_get_i64(&m, "username", &v), -1);     /* not a number */
 }
 
+/* Numeric field reader: negative values, maximum range, overflow, bad text, empty, zero, missing. */
 static void test_i64(void)
 {
     uint8_t s[128];
@@ -209,6 +224,7 @@ static int read_back(buf_t *b, msg_view_t *m, uint8_t *scratch)
     return rc;
 }
 
+/* Writer builds a valid reply frame that the parser can read back. */
 static void test_writer_basic(void)
 {
     buf_t out;
@@ -247,6 +263,7 @@ static void test_writer_basic(void)
     buf_free(&out);
 }
 
+/* Writer rejects bad codes, bad names, invalid UTF-8, duplicate keys, and rolls back. */
 static void test_writer_rejects(void)
 {
     buf_t out;
@@ -275,6 +292,7 @@ static void test_writer_rejects(void)
     buf_free(&out);
 }
 
+/* Payloads over MAX_FRAME fail cleanly and do not leave partial bytes. */
 static void test_writer_size_limit(void)
 {
     static char val[MAX_FRAME];
@@ -316,6 +334,7 @@ static void test_writer_size_limit(void)
     buf_free(&out);
 }
 
+/* Generate one random value containing newlines, backslashes, and text bytes. */
 static void random_value(char *v, size_t *n)
 {
     static const char *const alphabet[] = {"a", "b", " ", "=", "\\", "\n", "0", "\t", "á", "ệ"};
@@ -330,6 +349,7 @@ static void random_value(char *v, size_t *n)
     }
 }
 
+/* 3000 random replies must encode and parse back with identical fields. */
 static void test_roundtrip(void)
 {
     buf_t out;
@@ -407,6 +427,7 @@ static void test_fuzz(void)
 }
 
 /* Both public message representations must produce the same wire bytes. */
+/* Compare owned-message encoding, writer frames, and parsed views for equality. */
 static void test_owned_and_view(void)
 {
     msg_t request = {.kind = MSG_CMD, .seq = 17, .name = CMD_BID};
@@ -437,6 +458,7 @@ static void test_owned_and_view(void)
     buf_free(&wire);
 }
 
+/* Entry point: run all protocol tests and print the report. */
 int main(void)
 {
     test_owned_and_view();

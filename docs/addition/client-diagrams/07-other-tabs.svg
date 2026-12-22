@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img">
+<title>GUI wireframes  /  Lobby and History</title>
+<desc>Both tabs use the same connection bar and Activity panel. Only the content inside each tab changes.</desc>
+<rect x="0" y="0" width="1440" height="810" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1440" height="96" rx="0" fill="#07345d" stroke="none" stroke-width="2"/>
+<rect x="0" y="96" width="1440" height="6" rx="0" fill="#b02a43" stroke="none" stroke-width="2"/>
+<text x="48" y="64" font-family="Arial" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="start">GUI wireframes  /  Lobby and History</text>
+<text x="50" y="155" font-family="Arial" font-size="29" font-weight="normal" fill="#456077" text-anchor="start">Both tabs use the same connection bar and Activity panel. Only the content inside each tab changes.</text>
+<rect x="48" y="190" width="656" height="486" rx="8" fill="#edf4fb" stroke="#b7cbda" stroke-width="2"/>
+<rect x="48" y="190" width="656" height="54" rx="6" fill="#07345d" stroke="none" stroke-width="2"/>
+<text x="376" y="226" font-family="Arial" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle">Lobby</text>
+<rect x="736" y="190" width="656" height="486" rx="8" fill="#edf4fb" stroke="#b7cbda" stroke-width="2"/>
+<rect x="736" y="190" width="656" height="54" rx="6" fill="#07345d" stroke="none" stroke-width="2"/>
+<text x="1064" y="226" font-family="Arial" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle">History</text>
+<text x="68" y="284" font-family="Arial" font-size="24" font-weight="bold" fill="#07345d" text-anchor="start">Account</text>
+<rect x="68" y="302" width="126" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="131" y="330" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Register</text>
+<rect x="204" y="302" width="104" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="256" y="330" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Log in</text>
+<rect x="318" y="302" width="205" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="420.5" y="330" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Change password</text>
+<rect x="533" y="302" width="132" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="599" y="330" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Log out</text>
+<text x="68" y="388" font-family="Arial" font-size="24" font-weight="bold" fill="#07345d" text-anchor="start">Rooms</text>
+<rect x="68" y="405" width="135" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="135.5" y="433" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Refresh</text>
+<rect x="214" y="405" width="183" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="305.5" y="433" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Create room</text>
+<rect x="408" y="405" width="191" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="503.5" y="433" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Join selected</text>
+<rect x="68" y="459" width="168" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="152" y="487" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Leave room</text>
+<rect x="247" y="459" width="191" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="342.5" y="487" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Kick user id...</text>
+<rect x="68" y="516" width="614" height="80" rx="4" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="375" y="549" font-family="Arial" font-size="22" font-weight="bold" fill="#15569d" text-anchor="middle">ID    /    Name    /    Owner    /    Members    /    Private</text>
+<line x1="84" y1="566" x2="665" y2="566" stroke="#b7cbda" stroke-width="2"/>
+<line x1="84" y1="582" x2="665" y2="582" stroke="#b7cbda" stroke-width="2"/>
+<text x="68" y="640" font-family="Arial" font-size="23" font-weight="normal" fill="#456077" text-anchor="start">Selected room details</text>
+<text x="756" y="284" font-family="Arial" font-size="24" font-weight="bold" fill="#07345d" text-anchor="start">Results</text>
+<rect x="756" y="302" width="124" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="818" y="330" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Filter</text>
+<rect x="893" y="302" width="194" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="990" y="330" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Refresh history</text>
+<rect x="1100" y="302" width="230" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="1215" y="330" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Refresh statistics</text>
+<rect x="756" y="363" width="614" height="131" rx="4" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="1063" y="397" font-family="Arial" font-size="22" font-weight="bold" fill="#15569d" text-anchor="middle">Item, result, final price and user activity</text>
+<line x1="772" y1="418" x2="1353" y2="418" stroke="#b7cbda" stroke-width="2"/>
+<line x1="772" y1="436" x2="1353" y2="436" stroke="#b7cbda" stroke-width="2"/>
+<line x1="772" y1="454" x2="1353" y2="454" stroke="#b7cbda" stroke-width="2"/>
+<line x1="772" y1="472" x2="1353" y2="472" stroke="#b7cbda" stroke-width="2"/>
+<text x="756" y="539" font-family="Arial" font-size="24" font-weight="bold" fill="#07345d" text-anchor="start">Statistics</text>
+<rect x="756" y="556" width="614" height="98" rx="4" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="1063" y="596" font-family="Arial" font-size="22" font-weight="bold" fill="#163650" text-anchor="middle">Rooms joined   /   Bids placed   /   Items won</text>
+<text x="1063" y="630" font-family="Arial" font-size="22" font-weight="bold" fill="#163650" text-anchor="middle">Total spent   /   Items sold   /   Total earned</text>
+<rect x="48" y="701" width="1344" height="77" rx="8" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<rect x="48" y="701" width="7" height="77" rx="0" fill="#15569d" stroke="none" stroke-width="2"/>
+<text x="77" y="749" font-family="Arial" font-size="27" font-weight="bold" fill="#07345d" text-anchor="start">Select a room to see its details. History and statistics belong to the signed-in account.</text>
+</svg>

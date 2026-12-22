@@ -1,3 +1,19 @@
+/* =========================================================================
+ * client.c — C network client (terminal mode and GUI --machine mode)
+ *
+ * Role:   Owns the TCP socket, poll() event loop, automatic heartbeat PING,
+ *         request numbering, framing, and server reply/event parsing.
+ *         In --machine mode, the Python GUI runs this program in the
+ *         background and talks to it through local pipes.
+ * Input:  - Startup: host, port, and optional "--machine" flag.
+ *         - Standard input: text commands from the user or the GUI pipe.
+ *         - Network: framed UTF-8 replies and events from the TCP server.
+ * Output: - Network: framed UTF-8 commands sent to the server.
+ *         - Standard output: readable replies/events (in --machine mode,
+ *           each block ends with a blank line for machine.py to read).
+ *         - Standard error: human-readable errors and status notices.
+ * ========================================================================= */
+
 #define _POSIX_C_SOURCE 200809L
 #include "../common/common.h"
 #include <errno.h>
@@ -14,14 +30,17 @@
 #include <time.h>
 #include <unistd.h>
 
+/* Parsed command helper implemented in client/gui/cli.c. */
 int cli_command(char *line, msg_t *m);
 
+/* Heartbeat timing: send PING every 20s; close if no reply arrives in 10s. */
 enum { HEARTBEAT_MS = 20000, PING_TIMEOUT_MS = 10000 };
 
 /* --machine: strict line output for a GUI front end. Human messages stay on
  * stderr; every RES/EVT frame ends with a blank line. */
 static bool machine_mode = false;
 
+/* State kept for one open TCP connection. */
 typedef struct {
     int fd, seq, pending, heartbeat;
     char command[MAX_NAME];
@@ -30,6 +49,7 @@ typedef struct {
     frame_buf_t frames;
 } Session;
 
+/* Current monotonic clock in milliseconds (for timeouts; not wall time). */
 static int64_t now_ms(void)
 {
     struct timespec t;
@@ -37,6 +57,7 @@ static int64_t now_ms(void)
     return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
+/* Current monotonic clock in whole seconds (used with saved server time). */
 static int64_t now_s(void)
 {
     struct timespec t;
@@ -44,6 +65,10 @@ static int64_t now_s(void)
     return (int64_t)t.tv_sec;
 }
 
+/* Open a TCP connection to the server (supports IPv4 and IPv6).
+ * Sets a 10-second send timeout so a stalled connection cannot hang forever.
+ * Input:  host name or IP, and port text.
+ * Output: connected socket descriptor, or -1 if every address failed. */
 static int connect_server(const char *host, const char *port)
 {
     struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM,
@@ -89,6 +114,10 @@ static int connect_server(const char *host, const char *port)
     return fd;
 }
 
+/* Assign the next sequence number, pack the message into a frame, and send it.
+ * Uses send_all() so partial TCP writes are completed safely.
+ * Input:  session state and message to send.
+ * Output: 0 on success, -1 on sequence overflow, encode error, or send failure. */
 static int send_command(Session *s, msg_t *m)
 {
     if(s->seq == INT_MAX) 
@@ -109,6 +138,7 @@ static int send_command(Session *s, msg_t *m)
     return rc;
 }
 
+/* Parse a non-negative integer timestamp from text. Returns 0 if invalid. */
 static int64_t epoch_seconds(const char *s)
 {
     if(!s || !*s || s[strspn(s, "0123456789")]) return 0;
@@ -117,6 +147,8 @@ static int64_t epoch_seconds(const char *s)
     return errno || value > INT64_MAX ? 0 : (int64_t)value;
 }
 
+/* Print remaining seconds for the active item (terminal mode only).
+ * Uses the saved server time plus local elapsed seconds to stay accurate. */
 static void show_clock(const Session *s)
 {
     if(machine_mode) return;
@@ -139,6 +171,9 @@ static void show_clock(const Session *s)
     printf("Time left: %" PRId64 " s\n", left);
 }
 
+/* Print one parsed reply or event to standard output.
+ * Escapes newlines, backslashes, and control bytes so values stay on one line.
+ * In --machine mode, prints a blank line at the end to mark the block boundary. */
 static void display(const msg_view_t *m)
 {
     if(m->kind == MSG_RES) printf("RES %" PRIu32 " %d\n", m->seq, m->code);
@@ -173,6 +208,14 @@ static void display(const msg_view_t *m)
     if(machine_mode) putchar('\n');
 }
 
+/* Handle one parsed reply (RES) or live event (EVT) from the server.
+ * Logic:
+ *   - For RES: verify the sequence number matches either the automatic heartbeat
+ *     or the single pending user command. Hide normal 200 OK heartbeat replies
+ *     so the GUI never mistakes them for a button-click reply.
+ *   - For EVT: display it immediately; close the session on SESSION_ENDED.
+ *   - Sync the saved server time and active auction deadline when present.
+ * Output: 0 to keep the session open, -1 to close the connection. */
 static int received(Session *s, const msg_view_t *m)
 {
     const char *name = m->name;
@@ -256,8 +299,11 @@ static int received(Session *s, const msg_view_t *m)
     return 0;
 }
 
-/* The server writes one field per column in list replies. Keep small replies
- * on the stack and size the larger table from the actual bounded frame. */
+/* Parse one complete frame payload received from the server.
+ * The server writes one field per column in list replies. Keep small replies
+ * on the stack (up to 32 fields) and allocate a bigger temporary table when
+ * the reply has more than 32 lines, freeing it right after handling.
+ * Output: 0 on success, -1 on invalid payload or session error. */
 static int receive_payload(Session *s, char *payload, size_t len)
 {
     size_t count = 0;
@@ -282,7 +328,11 @@ static int receive_payload(Session *s, char *payload, size_t len)
     return rc;
 }
 
-/* 1 = orderly EOF, 0 = keep reading, -1 = failed session. */
+/* Read available bytes from the TCP socket and process every complete frame.
+ * Logic:  Saves partial bytes in the receive buffer and returns immediately
+ *         if a frame is not complete yet, so heartbeats and timers keep running.
+ *         When multiple frames arrive together, pops and handles them in a loop.
+ * Output: 1 = clean EOF, 0 = keep reading, -1 = connection or frame error. */
 static int read_socket(Session *s)
 {
     char chunk[8192], payload[MAX_FRAME + 1];
@@ -311,6 +361,9 @@ static int read_socket(Session *s)
     }
 }
 
+/* Parse one input line with cli_command() and send it if it is a server command.
+ * Marks this command as pending so only one user command waits at a time.
+ * Output: 0 = ok, 1 = quit requested, -1 = fatal error. */
 static int submit(Session *s, char *line)
 {
     msg_t m;
@@ -329,6 +382,14 @@ static int submit(Session *s, char *line)
     return 0;
 }
 
+/* Main non-blocking client loop using poll() on both the TCP socket and stdin.
+ * Logic:
+ *   1. Check heartbeat and manual PING deadlines (10s timeout -> close).
+ *   2. Send an automatic heartbeat PING every 20 seconds.
+ *   3. If no user command is pending, read and submit one full input line.
+ *   4. Wait in poll() until either the socket, stdin, or next timer is ready.
+ *   5. On stdin EOF, send shutdown(SHUT_WR) and drain server output for up to 2s.
+ * Output: 0 on clean exit, -1 on lost or failed connection. */
 static int session_loop(int fd)
 {
     Session s = {.fd = fd, .next_ping = now_ms() + HEARTBEAT_MS};
@@ -429,6 +490,10 @@ static int session_loop(int fd)
     }
 }
 
+/* Entry point: parse command-line arguments, connect, and run session_loop().
+ * In terminal mode, offers to press Enter to reconnect (and log in again).
+ * In GUI (--machine) or piped mode, exits with code 1 when disconnected so
+ * the parent GUI resets account/room state and asks the user to reconnect. */
 int main(int argc, char **argv)
 {
     const char *host = argc > 1 ? argv[1] : "127.0.0.1";

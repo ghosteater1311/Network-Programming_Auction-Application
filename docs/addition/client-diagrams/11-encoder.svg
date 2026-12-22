@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img">
+<title>Encoder  /  From a message to TCP bytes</title>
+<desc>The C client and the server use the same frame writer in common.c.</desc>
+<rect x="0" y="0" width="1440" height="810" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1440" height="96" rx="0" fill="#07345d" stroke="none" stroke-width="2"/>
+<rect x="0" y="96" width="1440" height="6" rx="0" fill="#b02a43" stroke="none" stroke-width="2"/>
+<text x="48" y="64" font-family="Arial" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="start">Encoder  /  From a message to TCP bytes</text>
+<text x="50" y="155" font-family="Arial" font-size="29" font-weight="normal" fill="#456077" text-anchor="start">The C client and the server use the same frame writer in common.c.</text>
+<rect x="55" y="194" width="370" height="54" rx="6" fill="#07345d" stroke="none" stroke-width="2"/>
+<text x="240" y="230" font-family="Arial" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle">Command</text>
+<text x="240" y="282" font-family="Menlo" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">wr_cmd()</text>
+<line x1="240" y1="296" x2="240" y2="323" stroke="#456077" stroke-width="3"/>
+<rect x="535" y="194" width="370" height="54" rx="6" fill="#07345d" stroke="none" stroke-width="2"/>
+<text x="720" y="230" font-family="Arial" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle">Reply</text>
+<text x="720" y="282" font-family="Menlo" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">wr_res()</text>
+<line x1="720" y1="296" x2="720" y2="323" stroke="#456077" stroke-width="3"/>
+<rect x="1015" y="194" width="370" height="54" rx="6" fill="#07345d" stroke="none" stroke-width="2"/>
+<text x="1200" y="230" font-family="Arial" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle">Event</text>
+<text x="1200" y="282" font-family="Menlo" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">wr_evt()</text>
+<line x1="1200" y1="296" x2="1200" y2="323" stroke="#456077" stroke-width="3"/>
+<line x1="240" y1="323" x2="1200" y2="323" stroke="#456077" stroke-width="3"/>
+<line x1="720" y1="323" x2="720" y2="345" stroke="#456077" stroke-width="4"/>
+<polygon points="720,354 729,337 711,337" fill="#456077"/>
+<rect x="453" y="356" width="534" height="58" rx="22" fill="#edf4fb" stroke="#15569d" stroke-width="2"/>
+<text x="720" y="393" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Reserve 4 bytes and write the header</text>
+<line x1="720" y1="415" x2="720" y2="453" stroke="#15569d" stroke-width="4"/>
+<polygon points="720,462 729,445 711,445" fill="#15569d"/>
+<rect x="453" y="464" width="534" height="58" rx="22" fill="#edf4fb" stroke="#15569d" stroke-width="2"/>
+<text x="720" y="501" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Check keys and escape field values</text>
+<line x1="720" y1="523" x2="720" y2="558" stroke="#15569d" stroke-width="4"/>
+<polygon points="720,567 729,550 711,550" fill="#15569d"/>
+<polygon points="720,568 903,621 720,674 537,621" fill="#ffffff" stroke="#07345d" stroke-width="3"/>
+<text x="720" y="629" font-family="Arial" font-size="23" font-weight="bold" fill="#07345d" text-anchor="middle">Valid frame?</text>
+<line x1="536" y1="621" x2="417" y2="621" stroke="#b02a43" stroke-width="4"/>
+<polygon points="408,621 425,630 425,612" fill="#b02a43"/>
+<text x="472" y="609" font-family="Arial" font-size="22" font-weight="bold" fill="#b02a43" text-anchor="middle">[no]</text>
+<rect x="48" y="568" width="358" height="106" rx="10" fill="#fcecef" stroke="none" stroke-width="2"/>
+<text x="227" y="610" font-family="Arial" font-size="26" font-weight="bold" fill="#b02a43" text-anchor="middle">Cancel the write</text>
+<text x="227" y="649" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Restore the buffer.</text>
+<line x1="904" y1="621" x2="1022" y2="621" stroke="#006c66" stroke-width="4"/>
+<polygon points="1031,621 1014,612 1014,630" fill="#006c66"/>
+<text x="967" y="609" font-family="Arial" font-size="22" font-weight="bold" fill="#006c66" text-anchor="middle">[yes]</text>
+<rect x="1033" y="568" width="359" height="106" rx="10" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="1213" y="610" font-family="Arial" font-size="26" font-weight="bold" fill="#006c66" text-anchor="middle">Set the length</text>
+<text x="1213" y="649" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Send or queue the frame.</text>
+<text x="1177" y="498" font-family="Menlo" font-size="24" font-weight="bold" fill="#456077" text-anchor="middle">wr_kv_n()</text>
+<text x="233" y="498" font-family="Menlo" font-size="23" font-weight="bold" fill="#456077" text-anchor="middle">wr_end() checks L</text>
+<rect x="48" y="701" width="1344" height="77" rx="8" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<rect x="48" y="701" width="7" height="77" rx="0" fill="#15569d" stroke="none" stroke-width="2"/>
+<text x="77" y="749" font-family="Arial" font-size="27" font-weight="bold" fill="#07345d" text-anchor="start">The client retries short sends. The server queues complete frames for each target connection.</text>
+</svg>

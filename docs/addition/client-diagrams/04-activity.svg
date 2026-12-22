@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img">
+<title>Activity diagram  /  Receiving data</title>
+<desc>The C client reads the TCP stream in steps. One read can contain part of a frame or several frames.</desc>
+<rect x="0" y="0" width="1440" height="810" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1440" height="96" rx="0" fill="#07345d" stroke="none" stroke-width="2"/>
+<rect x="0" y="96" width="1440" height="6" rx="0" fill="#b02a43" stroke="none" stroke-width="2"/>
+<text x="48" y="64" font-family="Arial" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="start">Activity diagram  /  Receiving data</text>
+<text x="50" y="155" font-family="Arial" font-size="29" font-weight="normal" fill="#456077" text-anchor="start">The C client reads the TCP stream in steps. One read can contain part of a frame or several frames.</text>
+<ellipse cx="64" cy="239" rx="13" ry="13" fill="#07345d" stroke="#07345d" stroke-width="2"/>
+<line x1="78" y1="239" x2="121" y2="239" stroke="#15569d" stroke-width="4"/>
+<polygon points="130,239 113,230 113,248" fill="#15569d"/>
+<rect x="131" y="210" width="336" height="58" rx="22" fill="#edf4fb" stroke="#15569d" stroke-width="2"/>
+<text x="299" y="247" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Read and buffer bytes</text>
+<line x1="468" y1="239" x2="557" y2="239" stroke="#15569d" stroke-width="4"/>
+<polygon points="566,239 549,230 549,248" fill="#15569d"/>
+<polygon points="720,189 872,239 720,289 568,239" fill="#ffffff" stroke="#07345d" stroke-width="3"/>
+<text x="720" y="247" font-family="Arial" font-size="23" font-weight="bold" fill="#07345d" text-anchor="middle">Frame status</text>
+<line x1="872" y1="239" x2="1009" y2="239" stroke="#15569d" stroke-width="4"/>
+<polygon points="1018,239 1001,230 1001,248" fill="#15569d"/>
+<text x="943" y="221" font-family="Arial" font-size="21" font-weight="bold" fill="#456077" text-anchor="middle">[partial]</text>
+<rect x="1019" y="210" width="370" height="58" rx="22" fill="#edf4fb" stroke="#15569d" stroke-width="2"/>
+<text x="1204" y="247" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Keep bytes for next read</text>
+<line x1="1204" y1="269" x2="1204" y2="338" stroke="#456077" stroke-width="3"/>
+<line x1="1204" y1="338" x2="1288" y2="338" stroke="#456077" stroke-width="3"/>
+<line x1="1288" y1="338" x2="1288" y2="381" stroke="#456077" stroke-width="4"/>
+<polygon points="1288,390 1297,373 1279,373" fill="#456077"/>
+<ellipse cx="1288" cy="411" rx="19" ry="19" fill="#ffffff" stroke="#07345d" stroke-width="2"/>
+<ellipse cx="1288" cy="411" rx="11" ry="11" fill="#07345d" stroke="#07345d" stroke-width="2"/>
+<text x="1288" y="465" font-family="Arial" font-size="23" font-weight="bold" fill="#07345d" text-anchor="middle">Return to poll()</text>
+<line x1="720" y1="289" x2="720" y2="343" stroke="#15569d" stroke-width="4"/>
+<polygon points="720,352 729,335 711,335" fill="#15569d"/>
+<text x="740" y="330" font-family="Arial" font-size="22" font-weight="bold" fill="#15569d" text-anchor="start">[complete]</text>
+<rect x="539" y="353" width="362" height="58" rx="22" fill="#edf4fb" stroke="#15569d" stroke-width="2"/>
+<text x="720" y="390" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Read and check payload</text>
+<line x1="720" y1="412" x2="720" y2="456" stroke="#15569d" stroke-width="4"/>
+<polygon points="720,465 729,448 711,448" fill="#15569d"/>
+<text x="740" y="449" font-family="Arial" font-size="21" font-weight="bold" fill="#15569d" text-anchor="start">[valid]</text>
+<polygon points="720,466 862,516 720,566 578,516" fill="#ffffff" stroke="#07345d" stroke-width="3"/>
+<text x="720" y="524" font-family="Arial" font-size="23" font-weight="bold" fill="#07345d" text-anchor="middle">Message kind</text>
+<line x1="577" y1="516" x2="428" y2="516" stroke="#15569d" stroke-width="4"/>
+<polygon points="419,516 436,525 436,507" fill="#15569d"/>
+<text x="498" y="501" font-family="Arial" font-size="21" font-weight="bold" fill="#15569d" text-anchor="middle">[RES]</text>
+<rect x="86" y="487" width="332" height="58" rx="22" fill="#edf4fb" stroke="#15569d" stroke-width="2"/>
+<text x="252" y="524" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Match request ID</text>
+<line x1="863" y1="516" x2="1011" y2="516" stroke="#006c66" stroke-width="4"/>
+<polygon points="1020,516 1003,507 1003,525" fill="#006c66"/>
+<text x="941" y="501" font-family="Arial" font-size="21" font-weight="bold" fill="#006c66" text-anchor="middle">[EVT]</text>
+<rect x="1021" y="487" width="356" height="58" rx="22" fill="#e5f5f1" stroke="#006c66" stroke-width="2"/>
+<text x="1199" y="524" font-family="Arial" font-size="24" font-weight="bold" fill="#006c66" text-anchor="middle">Forward live update</text>
+<line x1="252" y1="546" x2="252" y2="629" stroke="#456077" stroke-width="3"/>
+<line x1="252" y1="629" x2="529" y2="629" stroke="#456077" stroke-width="4"/>
+<polygon points="538,629 521,620 521,638" fill="#456077"/>
+<line x1="1199" y1="546" x2="1199" y2="629" stroke="#456077" stroke-width="3"/>
+<line x1="1199" y1="629" x2="911" y2="629" stroke="#456077" stroke-width="4"/>
+<polygon points="902,629 919,638 919,620" fill="#456077"/>
+<rect x="540" y="600" width="360" height="58" rx="22" fill="#edf4fb" stroke="#15569d" stroke-width="2"/>
+<text x="720" y="637" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Check remaining bytes</text>
+<line x1="720" y1="659" x2="720" y2="682" stroke="#456077" stroke-width="3"/>
+<line x1="720" y1="682" x2="29" y2="682" stroke="#456077" stroke-width="3"/>
+<line x1="29" y1="682" x2="29" y2="183" stroke="#456077" stroke-width="3"/>
+<line x1="29" y1="183" x2="621" y2="183" stroke="#456077" stroke-width="3"/>
+<line x1="621" y1="183" x2="621" y2="212" stroke="#456077" stroke-width="4"/>
+<polygon points="621,221 630,204 612,204" fill="#456077"/>
+<rect x="95" y="339" width="336" height="101" rx="8" fill="#fcecef" stroke="none" stroke-width="2"/>
+<text x="263" y="377" font-family="Arial" font-size="23" font-weight="bold" fill="#b02a43" text-anchor="middle">Invalid frame or reply</text>
+<text x="263" y="414" font-family="Arial" font-size="24" font-weight="bold" fill="#b02a43" text-anchor="middle">End the connection</text>
+<line x1="538" y1="382" x2="441" y2="382" stroke="#b02a43" stroke-width="4"/>
+<polygon points="432,382 449,391 449,373" fill="#b02a43"/>
+<line x1="252" y1="486" x2="252" y2="450" stroke="#b02a43" stroke-width="4"/>
+<polygon points="252,441 243,458 261,458" fill="#b02a43"/>
+<text x="263" y="470" font-family="Arial" font-size="19" font-weight="bold" fill="#b02a43" text-anchor="start">[wrong ID]</text>
+<text x="485" y="361" font-family="Arial" font-size="20" font-weight="bold" fill="#b02a43" text-anchor="middle">[invalid]</text>
+<rect x="48" y="701" width="1344" height="77" rx="8" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<rect x="48" y="701" width="7" height="77" rx="0" fill="#15569d" stroke="none" stroke-width="2"/>
+<text x="77" y="749" font-family="Arial" font-size="27" font-weight="bold" fill="#07345d" text-anchor="start">An event updates the screen. Only a matching reply can complete a pending request.</text>
+</svg>

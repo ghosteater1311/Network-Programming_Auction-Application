@@ -1,8 +1,17 @@
+/* =========================================================================
+ * test_buf.c — Unit tests for the growable byte buffer in common/common.c
+ *
+ * Tests: basic append/consume, max-size limits, buf_tail/buf_commit reserve
+ *        behavior, and a random model test checked against a plain array.
+ * Output: pass/fail check counts printed by TEST_REPORT("buf").
+ * ========================================================================= */
+
 #include <string.h>
 
 #include "common.h"
 #include "check.h"
 
+/* Basic append, consume (including clamping), and free reset. */
 static void test_basic(void)
 {
     buf_t b;
@@ -23,6 +32,7 @@ static void test_basic(void)
     CHECK(b.data == NULL);
 }
 
+/* Appends past the max limit fail without changing the buffer; space returns after consume. */
 static void test_max(void)
 {
     buf_t b;
@@ -39,6 +49,7 @@ static void test_max(void)
     buf_free(&b);
 }
 
+/* Reserving tail space, committing partial bytes, and hitting the max limit. */
 static void test_tail(void)
 {
     buf_t b;
@@ -115,6 +126,7 @@ static void test_model(void)
     buf_free(&b);
 }
 
+/* Entry point: run all buffer tests and print the report. */
 int main(void)
 {
     test_basic();

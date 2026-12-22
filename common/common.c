@@ -1,3 +1,21 @@
+/* =========================================================================
+ * common.c — Shared TCP framing, buffers, and message parser/writer
+ *
+ * Role:   Implements the message protocol shared by both the C client and
+ *         the C server so both sides pack, check, and read bytes identically.
+ * Input:  Raw bytes from TCP sockets, or structured messages from code.
+ * Output: Complete TCP frames (4-byte length + UTF-8 text), parsed messages,
+ *         or error codes when data is incomplete or invalid.
+ *
+ * Main sections:
+ *   1. TCP framing (send_all, encode, fixed-size receive buffer)
+ *   2. Text checks and escaping (UTF-8, valid names, \n and \\)
+ *   3. Message field helpers (get / set on an owned message)
+ *   4. Growable byte buffer (used for socket queues and frame writer)
+ *   5. In-place message parser (fast reader for commands, replies, events)
+ *   6. Frame writer (builds header + body directly into a buffer)
+ * ========================================================================= */
+
 #include <stdarg.h>
 #include <errno.h>
 #include <limits.h>
@@ -7,7 +25,12 @@
 #include <sys/socket.h>
 #include "common.h"
 
-// TCP framing
+/* ---- 1. TCP framing --------------------------------------------------- */
+
+/* Send every byte over a TCP socket.
+ * Logic:  Loops send() to handle partial writes and retries if interrupted.
+ * Input:  socket descriptor, data pointer, number of bytes to send.
+ * Output: 0 when all bytes are sent, -1 on error or closed peer. */
 int send_all(int fd, const void *buf, size_t len)
 {
     const uint8_t *p = buf;
@@ -30,6 +53,9 @@ int send_all(int fd, const void *buf, size_t len)
     return 0;
 }
 
+/* Pack one text payload into a frame: 4-byte length followed by the payload.
+ * Input:  payload bytes, payload length, destination buffer and capacity.
+ * Output: total bytes written (4 + length), or -1 if empty/too big/no space. */
 ssize_t frame_encode(const char *payload, size_t len, uint8_t *out, size_t out_cap)
 {
     if (!len || len > MAX_FRAME || out_cap < FRAME_HDR + len) return -1;
@@ -38,11 +64,15 @@ ssize_t frame_encode(const char *payload, size_t len, uint8_t *out, size_t out_c
     return (ssize_t)(FRAME_HDR + len);
 }
 
+/* Reset a fixed-size receive buffer to empty (used by the C client). */
 void frame_buf_init(frame_buf_t *fb)
 {
     fb->len = 0;
 }
 
+/* Append newly received socket bytes to the fixed-size receive buffer.
+ * Input:  buffer, new bytes, byte count.
+ * Output: 0 on success, -1 if there is not enough space left. */
 int frame_buf_append(frame_buf_t *fb, const void *data, size_t n)
 {
     if(n > sizeof(fb->buf) - fb->len) return -1;
@@ -51,12 +81,18 @@ int frame_buf_append(frame_buf_t *fb, const void *data, size_t n)
     return 0;
 }
 
+/* Read the 4-byte big-endian payload length from the start of a frame. */
 static uint32_t frame_length(const uint8_t *d)
 {
     return ((uint32_t)d[0] << 24) | ((uint32_t)d[1] << 16) |
            ((uint32_t)d[2] << 8)  | (uint32_t)d[3];
 }
 
+/* Take one complete frame out of the fixed-size receive buffer.
+ * Logic:  Checks the 4-byte header and waits if the full body is not here yet.
+ *         When complete, copies the payload out and shifts leftover bytes left.
+ * Input:  receive buffer and destination output buffer.
+ * Output: FRAME_OK (with length), FRAME_NEED_MORE, or FRAME_ERROR. */
 frame_status_t frame_buf_pop(frame_buf_t *fb, char *out, size_t out_cap, size_t *out_len)
 {
     const uint8_t *payload;
@@ -74,7 +110,11 @@ frame_status_t frame_buf_pop(frame_buf_t *fb, char *out, size_t out_cap, size_t 
     return FRAME_OK;
 }
 
-/* Message payloads. Escape helpers return SIZE_MAX for invalid or oversized text. */
+/* ---- 2. Text checks and escaping -------------------------------------- */
+
+/* Validate that bytes are proper UTF-8 and contain no zero bytes.
+ * Input:  byte pointer and length.
+ * Output: 1 if valid UTF-8, 0 if invalid. */
 static int utf8(const unsigned char *p, size_t n)
 {
     while(n) 
@@ -92,18 +132,23 @@ static int utf8(const unsigned char *p, size_t n)
     return 1;
 }
 
+/* Field keys: lowercase letters, digits, or underscore only. */
 static int valid_key(const char *s)
 {
     size_t n = strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789_");
     return n && n < MAX_KEY && !s[n];
 }
 
+/* Command and event names: uppercase letters, digits, or underscore only. */
 static int valid_name(const char *s)
 {
     size_t n = strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
     return n && n < MAX_NAME && !s[n];
 }
 
+/* Replace real newlines with \n and backslashes with \\ so each field stays on one line.
+ * Input:  plain text and output buffer.
+ * Output: written length, or SIZE_MAX if the output buffer is too small. */
 size_t escape_value(const char *in, char *out, size_t cap)
 {
     size_t n = 0;
@@ -124,6 +169,9 @@ size_t escape_value(const char *in, char *out, size_t cap)
     return n;
 }
 
+/* Turn \n back into a real newline and \\ back into a single backslash.
+ * Input:  escaped text and output buffer.
+ * Output: written length, or SIZE_MAX on unknown escape code or full buffer. */
 size_t unescape_value(const char *in, char *out, size_t cap)
 {
     size_t n = 0;
@@ -144,6 +192,9 @@ size_t unescape_value(const char *in, char *out, size_t cap)
     return n;
 }
 
+/* ---- 3. Message field helpers ----------------------------------------- */
+
+/* Find a field value by key inside an owned message. Returns NULL if missing. */
 const char *msg_get(const msg_t *m, const char *key)
 {
     for(int i = 0; i < m->nfields; ++i)
@@ -151,6 +202,9 @@ const char *msg_get(const msg_t *m, const char *key)
     return NULL;
 }
 
+/* Add or update a field inside an owned message.
+ * Checks key format, value length (< 512 bytes), valid UTF-8, and max 32 fields.
+ * Output: 0 on success, -1 if invalid or full. */
 int msg_set(msg_t *m, const char *key, const char *val)
 {
     if(m->nfields < 0 || m->nfields > MAX_FIELDS) return -1;
@@ -168,8 +222,11 @@ int msg_set(msg_t *m, const char *key, const char *val)
     return 0;
 }
 
+/* ---- 4. Growable byte buffer (used for socket queues and writer) ------ */
+
 #define BUF_MIN_CAP 1024
 
+/* Initialize a growable buffer. Set max = 0 for no hard size limit. */
 void buf_init(buf_t *b, size_t max)
 {
     b->data = NULL;
@@ -177,6 +234,7 @@ void buf_init(buf_t *b, size_t max)
     b->max = max;
 }
 
+/* Free memory owned by a growable buffer and reset it to empty. */
 void buf_free(buf_t *b)
 {
     free(b->data);
@@ -184,6 +242,7 @@ void buf_free(buf_t *b)
     b->len = b->off = b->cap = 0;
 }
 
+/* Drop all stored bytes without freeing allocated memory. */
 void buf_clear(buf_t *b)
 {
     b->len = 0;
@@ -220,6 +279,9 @@ static int reserve(buf_t *b, size_t extra)
     return 0;
 }
 
+/* Append bytes to a growable buffer.
+ * Refuses if the buffer has a max limit and adding n bytes would pass it.
+ * Output: 0 on success, -1 if full or out of memory (buffer is not changed). */
 int buf_append(buf_t *b, const void *p, size_t n)
 {
     if (n == 0)
@@ -233,6 +295,8 @@ int buf_append(buf_t *b, const void *p, size_t n)
     return 0;
 }
 
+/* Drop n bytes from the front of a growable buffer (moves start pointer only).
+ * Shifts memory left when more than half of the allocated space is wasted. */
 void buf_consume(buf_t *b, size_t n)
 {
     if (n > b->len)
@@ -247,6 +311,9 @@ void buf_consume(buf_t *b, size_t n)
     }
 }
 
+/* Reserve free space at the end of a buffer so the caller can write into it.
+ * Input:  buffer, wanted bytes, and a pointer that receives the real amount available.
+ * Output: pointer to the free space (or NULL if nothing is available). */
 uint8_t *buf_tail(buf_t *b, size_t want, size_t *got)
 {
     if (b->max && want > b->max - b->len)
@@ -259,11 +326,16 @@ uint8_t *buf_tail(buf_t *b, size_t want, size_t *got)
     return b->data + b->off + b->len;
 }
 
+/* Mark n bytes written via buf_tail() as valid data. */
 void buf_commit(buf_t *b, size_t n)
 {
     b->len += n;
 }
 
+/* Check raw bytes for one complete frame without changing the buffer.
+ * Rejects empty (0) or oversized (> 65536) lengths right after reading 4 bytes.
+ * Input:  byte pointer and available length.
+ * Output: FRAME_OK (with payload pointer/length), FRAME_NEED_MORE, or error code. */
 frame_status_t frame_peek(const uint8_t *d, size_t n, const uint8_t **payload, size_t *plen)
 {
     if (n < FRAME_HDR)
@@ -283,6 +355,7 @@ frame_status_t frame_peek(const uint8_t *d, size_t n, const uint8_t **payload, s
     return FRAME_OK;
 }
 
+/* Write a 4-byte big-endian payload length into the frame header. */
 void frame_put_len(uint8_t *hdr, uint32_t plen)
 {
     hdr[0] = (uint8_t)(plen >> 24);
@@ -291,6 +364,7 @@ void frame_put_len(uint8_t *hdr, uint32_t plen)
     hdr[3] = (uint8_t)plen;
 }
 
+/* Convert a parser error code into a short readable message. */
 const char *proto_strerror(int rc)
 {
     switch (rc) {
@@ -305,8 +379,9 @@ const char *proto_strerror(int rc)
     }
 }
 
-/* ---- parsing ----------------------------------------------------------- */
+/* ---- 5. In-place message parser --------------------------------------- */
 
+/* Parse an unsigned decimal number (digits only, no sign). 0 ok, -1 invalid. */
 static int parse_u32(const char *s, uint32_t *out)   /* digits only, no sign */
 {
     size_t n = strlen(s);
@@ -374,11 +449,22 @@ static int parse_header(msg_view_t *m, char *hdr)
     return 0;
 }
 
+/* Parse a payload using the default 32-field stack table inside the view. */
 int proto_parse(msg_view_t *m, uint8_t *payload, size_t plen)
 {
     return proto_parse_fields(m, payload, plen, m->local, MAX_FIELDS);
 }
 
+/* Parse a writable payload in place using a caller-supplied field table.
+ * Logic:
+ *   1. Check size and reject any zero byte inside the payload.
+ *   2. Parse the first line (header: CMD seq / RES seq code / EVT name).
+ *   3. Validate the whole payload as UTF-8.
+ *   4. Split remaining lines on "=", reject empty/duplicate/bad fields, and
+ *      unescape each value in place.
+ * Input:  writable payload buffer (with 1 extra byte for trailing zero), length,
+ *         and field table with its capacity.
+ * Output: PROTO_OK (0) or a negative PROTO_E_* error code. */
 int proto_parse_fields(msg_view_t *m, uint8_t *payload, size_t plen,
                        field_view_t *fields, size_t capacity)
 {
@@ -433,6 +519,8 @@ int proto_parse_fields(msg_view_t *m, uint8_t *payload, size_t plen,
     return PROTO_OK;
 }
 
+/* Find a field value by key inside a parsed (borrowed) message view.
+ * Returns NULL if the key is not present. */
 const char *msg_view_get(const msg_view_t *m, const char *key)
 {
     for (int i = 0; i < m->nf; i++)
@@ -441,6 +529,9 @@ const char *msg_view_get(const msg_view_t *m, const char *key)
     return NULL;
 }
 
+/* Read a field as a whole-number value.
+ * Input:  message view, key, output pointer.
+ * Output: 0 on success, -1 if the key is missing, empty, or not a valid number. */
 int msg_view_get_i64(const msg_view_t *m, const char *key, int64_t *out)
 {
     const char *s = msg_view_get(m, key);
@@ -455,8 +546,9 @@ int msg_view_get_i64(const msg_view_t *m, const char *key, int64_t *out)
     return 0;
 }
 
-/* ---- writing ----------------------------------------------------------- */
+/* ---- 6. Frame writer (builds header + escaped body in one buffer) ----- */
 
+/* Reserve 4 bytes at the start of a new frame. Patched later by wr_end(). */
 static wr_t wr_begin(buf_t *out)
 {
     static const uint8_t zero[FRAME_HDR] = {0};
@@ -466,12 +558,15 @@ static wr_t wr_begin(buf_t *out)
     return w;
 }
 
+/* Append raw text bytes to the writer's frame buffer.
+ * If the buffer fails (memory or size limit), marks the whole writer as failed. */
 static void wr_text(wr_t *w, const char *s, size_t n)
 {
     if (!w->err && buf_append(w->b, s, n) < 0)
         w->err = 1;
 }
 
+/* Start a reply frame: "RES seq code" (code must be 100..599). */
 wr_t wr_res(buf_t *out, uint32_t seq, int code)
 {
     wr_t w = wr_begin(out);
@@ -485,6 +580,7 @@ wr_t wr_res(buf_t *out, uint32_t seq, int code)
     return w;
 }
 
+/* Start an event frame: "EVT name" (no request number; pushed anytime). */
 wr_t wr_evt(buf_t *out, const char *name)
 {
     wr_t w = wr_begin(out);
@@ -497,6 +593,7 @@ wr_t wr_evt(buf_t *out, const char *name)
     return w;
 }
 
+/* Start a command frame: "CMD seq" (rejects names RES and EVT). */
 wr_t wr_cmd(buf_t *out, const char *cmd, uint32_t seq)
 {
     wr_t w = wr_begin(out);
@@ -510,6 +607,9 @@ wr_t wr_cmd(buf_t *out, const char *cmd, uint32_t seq)
     return w;
 }
 
+/* Append one "key=value" line of any length, escaping newline and backslash.
+ * Checks key format and valid UTF-8. Empty values are allowed ("key=").
+ * Output: updates the writer error flag on failure. */
 void wr_kv_n(wr_t *w, const char *key, const char *val, size_t vlen)
 {
     if (w->err)
@@ -545,6 +645,8 @@ void wr_kv_n(wr_t *w, const char *key, const char *val, size_t vlen)
     wr_text(w, chunk, used);
 }
 
+/* Append one "key=value" line formatted with printf-style arguments.
+ * Value text after formatting is limited to 1023 characters. */
 void wr_kv(wr_t *w, const char *key, const char *fmt, ...)
 {
     if (w->err)
@@ -561,6 +663,9 @@ void wr_kv(wr_t *w, const char *key, const char *fmt, ...)
     wr_kv_n(w, key, tmp, (size_t)n);
 }
 
+/* Finish a frame by writing the real 4-byte payload length at the reserved start.
+ * If anything failed or the payload is empty/over 65536 bytes, rolls back all bytes.
+ * Output: 0 on success, -1 on failure. */
 int wr_end(wr_t *w)
 {
     buf_t *b = w->b;
@@ -577,6 +682,8 @@ int wr_end(wr_t *w)
     return -1;
 }
 
+/* Write an owned message struct into a buffer as one complete TCP frame.
+ * Rejects duplicate keys, invalid names, or invalid sequences. 0 ok, -1 error. */
 int msg_write_frame(buf_t *out, const msg_t *m)
 {
     if (m->nfields < 0 || m->nfields > MAX_FIELDS ||
@@ -605,6 +712,8 @@ int msg_write_frame(buf_t *out, const msg_t *m)
     return wr_end(&w);
 }
 
+/* Encode a message struct into a plain text payload (without the 4-byte header).
+ * Output: payload length, or -1 if invalid or output buffer is too small. */
 int msg_encode(const msg_t *m, char *out, size_t cap)
 {
     buf_t frame;
@@ -624,6 +733,8 @@ int msg_encode(const msg_t *m, char *out, size_t cap)
     return rc;
 }
 
+/* Decode a plain text payload (without the 4-byte header) into an owned message.
+ * Output: 0 on success, -1 if malformed or any field exceeds limits. */
 int msg_decode(const char *payload, size_t len, msg_t *m)
 {
     uint8_t scratch[MAX_FRAME + 1];

@@ -1,5 +1,12 @@
 """Drive two offscreen Qt windows through the real C clients and server.
 
+Role:   Full end-to-end GUI test without a display: opens Seller and Buyer
+        windows, starts real C clients, and checks the whole demo flow
+        (accounts, private room, roles, items, bid, Buy Now, timers, history,
+        statistics, kick, password change, logout, reconnect, and room closure).
+Input:  Server binary + client binary (or --port for an already running server).
+Output: prints "Qt passed: ..." or "SKIP" if PySide6 is not installed.
+
     qt_gui_test.py <server-binary> <client-binary>
     qt_gui_test.py --port 9000 <client-binary>   # isolated running server
 """
@@ -26,6 +33,11 @@ import ui  # noqa: E402
 
 
 def run(port, client, db_path=None):
+    """Create Seller and Buyer windows, run every GUI step, and assert UI state.
+
+    Helpers: wait() processes Qt events until a condition is true; form() clicks
+    a button and fills the popup dialog; log() reads the Activity text.
+    """
     app = QApplication.instance() or QApplication([])
     seller, buyer = [ui.App("127.0.0.1", port, client) for _ in range(2)]
     errors = []

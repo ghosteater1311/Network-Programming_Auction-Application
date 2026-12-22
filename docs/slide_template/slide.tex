@@ -1,0 +1,1143 @@
+\documentclass[t,10pt,aspectratio=169]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,tabularx,array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+\usepackage{listings}
+
+% EDIT THESE DETAILS BEFORE PRESENTING.
+% Names are reused automatically on the title and task-allocation slides.
+\newcommand{\memberAName}{Phan Thanh Tuan}
+\newcommand{\memberAID}{20236011}
+\newcommand{\memberBName}{Bui Quang Minh}
+\newcommand{\memberBID}{20235971}
+\newcommand{\memberCName}{Nguyen Duc Anh}
+\newcommand{\memberCID}{20235890}
+\newcommand{\groupNumber}{05}
+\newcommand{\classCode}{[Class code]}
+\newcommand{\presentationDate}{01 December 2026}
+
+% Existing HUST template and assets. All diagrams remain editable in LaTeX.
+\def\slideContentLeftMargin{0.65cm}
+\def\slideContentRightMargin{0.65cm}
+\def\hustHeaderHeight{1.06cm}
+\def\slideContentTopPadding{0cm}
+\usepackage[blue,169]{beamerthemeHUST}
+\useStyleLogoOnly
+\useThinBar
+\setbeamertemplate{footline}{\vspace{0.58cm}}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\small\raise0.15ex\hbox{$\bullet$}}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{size=\normalsize,series=\bfseries}
+\setbeamerfont{block body}{size=\small}
+\setbeamercolor{normal text}{fg=black!85,bg=white}
+\setbeamercolor{structure}{fg=hustprimary}
+\setbeamercolor{block title}{fg=hustprimary,bg=hustprimary!10}
+\setbeamercolor{block body}{fg=black!85,bg=hustprimary!4}
+\setbeamercolor{alerted text}{fg=red!70!black}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.16}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\key}[1]{\textcolor{hustprimary}{\textbf{#1}}}
+\newcommand{\smallgap}{\vspace{0.12cm}}
+\newcommand{\takeaway}[1]{\par\smallgap
+  \begin{beamercolorbox}[wd=\linewidth,sep=5pt,rounded=true]{block title}
+    \small #1
+  \end{beamercolorbox}}
+\newcommand{\feature}[2]{\par\noindent\key{#1}\enspace #2\par\vspace{0.1cm}}
+\tikzset{
+  box/.style={draw=hustprimary!65,fill=hustprimary!5,rounded corners=3pt,
+    align=center,inner sep=5pt,font=\small},
+  strongbox/.style={box,fill=hustprimary,text=white,draw=hustprimary},
+  arrow/.style={-{Latex[length=2mm]},thick,draw=hustprimary},
+  both/.style={{Latex[length=2mm]}-{Latex[length=2mm]},thick,draw=hustprimary},
+  boundary/.style={draw=hustprimary!60,dashed,rounded corners=5pt,inner sep=7pt},
+  smalllabel/.style={font=\scriptsize,align=center,fill=white,inner sep=2pt},
+  lifeline/.style={dashed,draw=black!35},
+  message/.style={-{Latex[length=1.6mm]},draw=hustprimary,semithick}
+}
+\lstset{basicstyle=\ttfamily\fontsize{8.5}{10.3}\selectfont,
+  keywordstyle=\color{hustprimary}\bfseries,commentstyle=\color{black!50},
+  backgroundcolor=\color{hustprimary!4},frame=single,
+  rulecolor=\color{hustprimary!25},framerule=0.35pt,framesep=5pt,
+  showstringspaces=false,columns=fullflexible,keepspaces=true,
+  breaklines=true,aboveskip=5pt,belowskip=5pt}
+\setlength{\leftmargini}{1.12em}
+\AtBeginEnvironment{itemize}{%
+  \setlength{\itemsep}{0.06em}\setlength{\parsep}{0.03em}%
+  \setlength{\topsep}{0.12em}\setlength{\partopsep}{0pt}}
+\AtBeginEnvironment{enumerate}{%
+  \setlength{\itemsep}{0.06em}\setlength{\parsep}{0.03em}%
+  \setlength{\topsep}{0.12em}\setlength{\partopsep}{0pt}}
+
+\title{Online Auction System}
+\subtitle{Network Programming}
+\author{\memberAName \and \memberBName \and \memberCName}
+\institute{School of Information and Communication Technology -- HUST}
+\date{\presentationDate}
+\hypersetup{pdftitle={Online Auction System},
+  pdfauthor={Group \groupNumber},pdfsubject={Network Programming, semester 20261}}
+
+% Local title layout accommodates all three members and the course details,
+% retaining the original HUST title background without editing the theme.
+\renewcommand{\husttitlepage}{%
+  {\setbeamertemplate{background}{%
+    \includegraphics[width=\paperwidth,height=\paperheight]{hust-blue-169-title.png}}
+  \begin{frame}[plain]
+    \begin{tikzpicture}[remember picture,overlay]
+      \node[anchor=west,text width=11.5cm,inner sep=0pt]
+        at ([xshift=0.85cm,yshift=-0.25cm]current page.west) {%
+        {\color{hustprimary}\fontsize{25}{29}\selectfont\bfseries
+          ONLINE AUCTION\par SYSTEM\par}
+        \vspace{0.08cm}
+        {\large\bfseries Network Programming\par}
+        {}
+        \vspace{0.10cm}
+        {\small Group \groupNumber\quad
+        $\vert$\quad Semester 20261\par}
+        \vspace{0.10cm}
+        {\small\renewcommand{\arraystretch}{1.15}%
+          \begin{tabular}{@{}p{0.9cm}p{4.5cm}l@{}}
+            \key{A} & \memberAName & \memberAID \\
+            \key{B} & \memberBName & \memberBID \\
+            \key{C} & \memberCName & \memberCID
+          \end{tabular}\par}
+        \vspace{0.10cm}
+        {\footnotesize SoICT -- Hanoi University of Science and Technology\par
+          \par}
+      };
+    \end{tikzpicture}
+  \end{frame}}
+}
+
+\begin{document}
+\husttitlepage
+\showPageNumber
+
+% ============================================================
+\section{Overview}
+
+\begin{frame}{Overview}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.55\textwidth}
+      \small
+      Our project is an online auction system for the Network Programming
+      course. Users sign in, join rooms, and buy or sell items in real time.
+      The server checks each action and keeps the records.
+
+      \vspace{0.3em}
+      \begin{block}{What the our system provides}
+        \small
+        \begin{itemize}
+          \item Accounts, password checks, and one active session per user.
+          \item Public and private rooms with an owner and members.
+          \item A timed item queue with live bids, Buy Now, warnings, and
+                results.
+          \item Sale history, personal statistics, and recovery after a
+                restart.
+        \end{itemize}
+      \end{block}
+      \vspace{0.15em}
+    \end{column}
+
+    \begin{column}{0.41\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        stepBox/.style={box,text width=3.95cm,minimum height=0.60cm,
+          inner sep=3pt,font=\footnotesize},
+        stepArrow/.style={arrow}
+      ]
+        \node[font=\small\bfseries,text=hustprimary] at (0,0.56)
+          {User's path};
+        \node[stepBox] (s1) at (0,0)
+          {\textbf{Sign in}\\create an account or log in};
+        \node[stepBox] (s2) at (0,-1.08)
+          {\textbf{Choose a room}\\browse, create, or join};
+        \node[stepBox] (s3) at (0,-2.16)
+          {\textbf{Take part}\\list items or bid and buy};
+        \node[stepBox] (s4) at (0,-3.24)
+          {\textbf{Follow the sale}\\live price, timer, result};
+        \node[stepBox] (s5) at (0,-4.32)
+          {\textbf{Review}\\history and statistics};
+
+        \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5}
+          \draw[stepArrow] (\a) -- (\b);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ============================================================
+\section{Overall System Architecture}
+
+\begin{frame}{Overall System Architecture}
+  \centering
+  \resizebox{0.93\linewidth}{!}{%
+    \begin{tikzpicture}[
+      comp/.style={draw=hustprimary!65,fill=hustprimary!5,rounded corners=3pt,
+        align=center,inner sep=4pt,font=\footnotesize},
+      group/.style={draw=hustprimary!45,dashed,rounded corners=5pt},
+      head/.style={font=\small\bfseries,text=hustprimary},
+      flow/.style={-{Latex[length=1.8mm]},semithick,draw=hustprimary!75},
+      link/.style={{Latex[length=1.8mm]}-{Latex[length=1.8mm]},
+        semithick,draw=hustprimary!75},
+      note/.style={font=\scriptsize,align=center,fill=white,inner sep=1.5pt}
+    ]
+      \draw[group] (0,0) rectangle (4.45,4.45);
+      \node[head] at (2.225,4.78) {Client};
+      \draw[group] (5.45,0) rectangle (12.75,4.45);
+      \node[head] at (9.10,4.78) {Server};
+
+      % Client side
+      \node[comp,minimum width=3.45cm,minimum height=0.95cm] (gui)
+        at (2.225,3.55)
+        {\textbf{GUI}\\Lobby, Auction, History tabs};
+      \node[comp,minimum width=3.45cm,minimum height=1.00cm] (core)
+        at (2.225,1.25)
+        {\textbf{Client core}\\protocol, TCP socket, heartbeat};
+      \draw[link] (gui.south) -- (core.north);
+
+
+      % Server side, bottom-up: network -> business -> storage
+      \node[comp,minimum width=6.55cm,minimum height=0.86cm] (net)
+        at (9.10,1.25)
+        {\textbf{Server core}\\network loop, dispatcher, sessions, timers};
+      \node[comp,minimum width=6.55cm,minimum height=0.86cm] (logic)
+        at (9.10,2.55)
+        {\textbf{Business logic}\\accounts, rooms, items, auctions, history};
+      \node[comp,minimum width=6.55cm,minimum height=0.86cm,
+            fill=hustprimary!12] (data)
+        at (9.10,3.85)
+        {\textbf{Data layer}\\shared queries and transactions};
+
+      \draw[link] (core.east) -- node[note,above]{TCP :9000} (net.west);
+      \draw[link] (net.north) -- (logic.south);
+      \draw[link] (logic.north) -- (data.south);
+    \end{tikzpicture}%
+  }
+
+  \par\vspace{0.45em}
+  \begin{minipage}{0.94\linewidth}
+    \small
+    \textbf{Responsibility split.} The GUI only shows screens and sends
+    commands. The C client owns the TCP connection and message framing. Both
+    C programs use the same shared protocol code. The server is the only
+    authority for accounts, rooms, auctions, and results, and SQLite stores
+    all long-lived records.
+  \end{minipage}\par
+\end{frame}
+
+% ============================================================
+\section{Requirement}
+
+\begin{frame}{Requirement}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.65\textwidth}
+      \centering
+      \resizebox{\linewidth}{!}{%
+        \begin{tikzpicture}[
+          usecase/.style={ellipse,draw=hustprimary!60,fill=hustprimary!4,
+            minimum width=3.8cm,minimum height=0.62cm,
+            inner xsep=-6pt,inner ysep=0pt,font=\scriptsize,align=center},
+          actor/.style={font=\footnotesize\bfseries,
+            text=hustprimary!85!black,align=center},
+          link/.style={draw=black!50,thin},
+          sys/.style={draw=hustprimary!40,rounded corners=4pt}
+        ]
+          \draw[sys] (0,0) rectangle (8.4,5.15);
+          \node[font=\scriptsize\bfseries,text=hustprimary] at (4.2,4.90)
+            {Online Auction System};
+
+          \node[usecase] (acc) at (2.15,4.3) {Manage account};
+          \node[usecase] (browse) at (2.15,3.45) {Browse rooms and items};
+          \node[usecase] (join) at (2.15,2.6) {Join or leave a room};
+          \node[usecase] (hist) at (2.15,1.75) {History and statistics};
+          \node[usecase] (bid) at (2.15,0.75) {Bid or Buy Now};
+
+          \node[usecase] (create) at (6.25,4.3) {Create a room};
+          \node[usecase] (list) at (6.25,3.45) {List an item};
+          \node[usecase] (del) at (6.25,2.6) {Delete waiting item};
+          \node[usecase] (kick) at (6.25,1.75) {Remove a member};
+
+          \node[actor] (user) at (-1.0,3.0) {User};
+          \node[actor] (member) at (-1.3,1.25) {Room member\\(buyer)};
+          \node[actor] (owner) at (9.4,3.0) {Room owner\\(seller)};
+
+          \draw[link] (user.east) -- (acc.west);
+          \draw[link] (user.east) -- (browse.west);
+          \draw[link] (user.east) -- (join.west);
+          \draw[link] (user.east) -- (hist.west);
+          \draw[link] (member.east) -- (bid.west);
+          \draw[link] (member.east) -- (join.west);
+          \draw[link] (owner.west) -- (create.east);
+          \draw[link] (owner.west) -- (list.east);
+          \draw[link] (owner.west) -- (del.east);
+          \draw[link] (owner.west) -- (kick.east);
+        \end{tikzpicture}%
+      }
+    \end{column}
+
+    \begin{column}{0.33\textwidth}
+      \begin{block}{Main requirements}
+        \scriptsize
+        \begin{itemize}
+          \item Server serves many TCP clients; records persist.
+          \item Live price, timer, and result updates for room members.
+          \item The server checks every request and keeps one source of truth.
+          \item One login per account, hashed passwords, no real money moves.
+        \end{itemize}
+      \end{block}
+      \vspace{0.1em}
+      \begin{block}{Quality requirements}
+        \scriptsize
+        \begin{itemize}
+          \item Clear status codes and failure reasons.
+          \item Bounded memory per client; slow clients cannot block others.
+          \item Restart keeps deadlines and auctions; logs record errors and
+                slow actions.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ============================================================
+\section{Network Protocol}
+
+\begin{frame}{Network Protocol: Frames and Messages}
+  \small
+  TCP is a byte stream. One read can hold part of a message or several
+  messages. Both sides put a \textbf{4-byte length} before every payload so
+  each message has a clear end.
+
+  \vspace{0.35em}
+  \centering
+  \begin{tikzpicture}[
+    frameCell/.style={draw=hustprimary!70,minimum height=0.70cm,
+      align=center,font=\small,inner sep=3pt},
+    frameLabel/.style={font=\scriptsize,text=black!65}
+  ]
+    \node[frameCell,fill=hustprimary!12,minimum width=4.35cm] (len) at (0,0)
+      {\textbf{4-byte length} $L$ (big-endian)};
+    \node[frameCell,fill=hustprimary!4,minimum width=7.60cm,
+      anchor=west] (payload) at (len.east)
+      {\textbf{\(L\) bytes} of UTF-8 payload};
+    \node[frameLabel,below=2pt] at (len.south) {\(1 \le L \le 65{,}536\)};
+    \node[frameLabel,below=2pt] at (payload.south)
+      {header line, then one key=value per line};
+  \end{tikzpicture}
+
+  \vspace{0.45em}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.54\textwidth}
+      \begin{block}{Three message kinds}
+        \footnotesize
+        \begin{tabular}{@{}l@{\hspace{0.55em}}l@{\hspace{0.55em}}p{0.43\linewidth}@{}}
+          \textbf{Command} & \texttt{<NAME> <seq>} &
+            Client to server; asks for one reply. \\
+          \textbf{Response} & \texttt{RES <seq> <code>} &
+            Server to the sender; answers that sequence. \\
+          \textbf{Event} & \texttt{EVT <NAME>} &
+            Server push to room members; has no sequence. \\
+        \end{tabular}
+        \smallskip
+
+        Replies and events share one connection and arrive in order. A
+        response repeats its command's sequence number.
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.43\textwidth}
+      \begin{block}{Payload and field rules}
+        \footnotesize
+        \begin{itemize}
+          \item The first line names the command, response, or event; each
+                further line is one \texttt{key=value} field.
+          \item Values escape newline as \texttt{\textbackslash n} and
+                backslash as \texttt{\textbackslash\textbackslash}.
+          \item At most 32 fields; a name or key fits in 32 bytes; UTF-8
+                only, with no NUL bytes.
+          \item An empty or oversized length is a protocol error.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Network Protocol: Commands, Replies, and Events}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.54\textwidth}
+      \small\textbf{\textcolor{hustprimary}{Commands (19)}}
+
+      \smallskip
+      \footnotesize
+      \renewcommand{\arraystretch}{1.18}
+      \begin{tabular}{@{}l@{\hspace{0.6em}}>{\raggedright\arraybackslash}p{0.77\linewidth}@{}}
+        \key{Connection} & \texttt{PING} \\
+        \key{Account} &
+          \texttt{REGISTER}, \texttt{LOGIN}, \texttt{LOGOUT},
+          \texttt{CHANGE\_PASS} \\
+        \key{Rooms} &
+          \texttt{ROOM\_LIST}, \texttt{ROOM\_INFO}, \texttt{ROOM\_CREATE},
+          \texttt{ROOM\_JOIN}, \texttt{ROOM\_LEAVE}, \texttt{ROOM\_KICK} \\
+        \key{Items} &
+          \texttt{ITEM\_CREATE}, \texttt{ITEM\_DELETE},
+          \texttt{ITEM\_LIST}, \texttt{ITEM\_SEARCH} \\
+        \key{Auction} & \texttt{BID}, \texttt{BUY\_NOW} \\
+        \key{History} & \texttt{HISTORY}, \texttt{STATS} \\
+      \end{tabular}
+    \end{column}
+
+    \begin{column}{0.43\textwidth}
+      \small\textbf{\textcolor{hustprimary}{Events (10 sent by the server)}}
+
+      \smallskip
+      \footnotesize
+      \renewcommand{\arraystretch}{1.18}
+      \begin{tabular}{@{}l@{\hspace{0.55em}}>{\raggedright\arraybackslash}p{0.74\linewidth}@{}}
+        \key{Room} &
+          \texttt{USER\_JOINED}, \texttt{USER\_LEFT}, \texttt{KICKED},
+          \texttt{ROOM\_CLOSED} \\
+        \key{Auction} &
+          \texttt{ITEM\_STARTED}, \texttt{NEW\_BID},
+          \texttt{TIME\_WARNING}, \texttt{ITEM\_SOLD},
+          \texttt{ITEM\_UNSOLD} \\
+        \key{Queue} & \texttt{QUEUE\_UPDATED} \\
+      \end{tabular}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.35em}
+  \begin{block}{Reply status codes}
+    \footnotesize
+    \texttt{200} OK \quad
+    \texttt{400} bad request or format \quad
+    \texttt{401} not logged in \quad
+    \texttt{403} forbidden \par\noindent
+    \texttt{404} not found \quad
+    \texttt{409} conflict or wrong state \quad
+    \texttt{500} server error.
+
+    \smallskip
+    A failed reply includes a \texttt{msg} field with its reason. The shared
+    header also defines \texttt{SESSION\_ENDED}; the server does not send it.
+  \end{block}
+\end{frame}
+
+% ============================================================
+\section{Client Design}
+
+\begin{frame}[c]{Client Design: Structure and Connection}
+  \vspace*{0.55cm}
+  \centering
+  \resizebox{0.96\linewidth}{!}{%
+    \begin{tikzpicture}[
+      comp/.style={draw=hustprimary!65,fill=hustprimary!5,rounded corners=3pt,
+        align=center,inner sep=4pt,font=\footnotesize},
+      chip/.style={draw=hustprimary!45,fill=white,rounded corners=2pt,
+        minimum width=1.65cm,minimum height=0.50cm,font=\scriptsize},
+      flow/.style={{Latex[length=1.8mm]}-{Latex[length=1.8mm]},
+        semithick,draw=hustprimary!75},
+      note/.style={font=\scriptsize,align=center,fill=white,inner sep=1.5pt}
+    ]
+      % GUI box and tabs
+      \node[comp,minimum width=4.70cm,minimum height=2.30cm] (guibox)
+        at (2.55,1.55) {};
+      \node[font=\small\bfseries] at (2.55,2.42) {GUI Process};
+      \node[chip] at (1.55,1.65) {Lobby};
+      \node[chip] at (3.55,1.65) {Auction};
+      \node[chip] at (1.55,0.92) {History};
+      \node[chip] at (3.55,0.92) {Activity log};
+
+      % C client box
+      \node[comp,minimum width=3.35cm,minimum height=2.30cm] (core)
+        at (8.22,1.55)
+        {\textbf{Client Process}\\[2pt]
+         Command parser\\
+         Frame read and write\\
+         sequence number\\
+         Heartbeat and clock};
+
+      % Server box
+      \node[comp,minimum width=2.10cm,minimum height=1.20cm,fill=hustprimary!12]
+        (server) at (12.40,1.55)
+        {\textbf{Server}\\TCP :9000};
+
+      \draw[flow] (guibox.east) -- node[note,above]{local pipes} (core.west);
+      \draw[flow] (core.east) -- node[note,above]{TCP} (server.west);
+    \end{tikzpicture}%
+  }
+\end{frame}
+
+\begin{frame}{Client Design: GUI Screens}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Lobby}
+        \footnotesize
+        \textbf{Account:} Register, Log in, Change password, Log out.
+
+        \smallskip
+        \textbf{Rooms:} list with ID, name, owner, member count, private flag;
+        details of the selected room.
+
+        \smallskip
+        \textbf{Actions:} Refresh, Create, Join, Leave; Kick user (owner
+        only).
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Auction}
+        \footnotesize
+        \textbf{Active:} name, current price, item countdown; room countdown
+        while the seller is away.
+
+        \smallskip
+        \textbf{List:} status filter, search, refresh; active item first.
+
+        \smallskip
+        \textbf{Seller:} New item; Delete selected waiting item.
+
+        \smallskip
+        \textbf{Buyer:} amount, Bid, Buy Now for the selected active item.
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.32\textwidth}
+      \begin{block}{History}
+        \footnotesize
+        \textbf{Filter:} All, Bid, Won, Sold.
+
+        \smallskip
+        \textbf{Table:} completed items with status, final price, and
+        seller/winner marks.
+
+        \smallskip
+        \textbf{Totals:} rooms joined, accepted bids, items won, money
+        spent, items sold, money earned.
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.25em}
+  \begin{block}{Shared window behavior}
+    \footnotesize
+    Buttons follow login, room, role, and selection. Events refresh price,
+    timers, queue, history, and totals; errors go to Activity. Server time
+    drives countdowns and a reply waits at most 15 s. A lost connection
+    clears state; secrets are never logged.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Client Design: From a GUI Signal to a Command}
+  \centering
+  \resizebox{0.98\linewidth}{!}{%
+    \begin{tikzpicture}[
+      sig/.style={box,minimum width=2.35cm,minimum height=1.05cm,
+        text width=2.20cm,align=center,inner sep=3pt,font=\scriptsize},
+      sigArrow/.style={-{Latex[length=1.8mm]},thick,draw=hustprimary!75}
+    ]
+      \node[sig] (signal) at (0,0) {Click, form, or row choice};
+      \node[sig] (check) at (2.95,0) {Read values, check input};
+      \node[sig] (line) at (5.90,0) {One safe text command};
+      \node[sig] (pipe) at (8.85,0) {Write to local pipe};
+      \node[sig,fill=hustprimary!14] (core) at (11.80,0)
+        {Client checks, numbers, sends};
+      \foreach \a/\b in {signal/check,check/line,line/pipe,pipe/core}
+        \draw[sigArrow] (\a) -- (\b);
+    \end{tikzpicture}%
+  }
+
+  \vspace{0.35em}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.475\textwidth}
+      \begin{block}{What the window does}
+        \footnotesize
+        \begin{itemize}
+          \item Each control starts one action: a button click, form OK, or
+                row or filter change. Cancel or bad input stops it with a
+                message.
+          \item The action takes only the values it needs from the form and
+                chosen row. It checks local state and input; the server still
+                checks every rule again.
+          \item It writes one line: action name plus named values. Special
+                characters are made safe; too many fields or too-long values
+                are refused. The window never opens a socket or picks the
+                request number; it adds one waiting entry.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.495\textwidth}
+      \begin{block}{What the client process adds}
+        \footnotesize
+        \begin{itemize}
+          \item The client process reads a line only when no user command is
+                waiting. It checks the name and fields against its command list
+                and fills a missing default such as the item start time.
+          \item It gives the command the next request number, packs one frame,
+                and sends it. Its own heartbeat has a separate number; normal
+                heartbeat replies stay hidden from the window.
+          \item It prints each reply and live event as a complete text block.
+                The window pairs a reply with the oldest waiting action; a live
+                event updates the screen at once and leaves that list unchanged.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Client Design: Client Core}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \resizebox{0.96\linewidth}{!}{%
+        \begin{tikzpicture}[
+          coreStep/.style={box,text width=4.90cm,minimum height=0.52cm,
+            inner sep=3pt,font=\footnotesize},
+          stepArrow/.style={arrow}
+        ]
+          \node[coreStep] (input) at (0,0)
+            {Read a command line};
+          \node[coreStep] (parse) at (0,-0.78)
+            {Parse fields, set sequence, send frame};
+          \node[coreStep] (wait) at (0,-1.56)
+            {Wait on socket and stdin with \texttt{poll}};
+          \node[coreStep] (read) at (0,-2.34)
+            {Collect complete frames from buffer};
+          \node[coreStep] (match) at (0,-3.12)
+            {Match reply sequence, print record};
+
+          \foreach \a/\b in {input/parse,parse/wait,wait/read,read/match}
+            \draw[stepArrow] (\a) -- (\b);
+        \end{tikzpicture}%
+      }
+    \end{column}
+
+    \begin{column}{0.50\textwidth}
+      \begin{block}{Connection rules}
+        \footnotesize
+        \begin{itemize}
+          \item Input lines cap at 65,536 bytes; overlong lines or NUL bytes
+                end the session.
+          \item Frames wait in a buffer; bad, empty, or oversized frames end
+                the session.
+          \item PING every 20 s, reply within 10 s. LOGIN and PING set server
+                time; room and auction events update deadlines. On input EOF,
+                half-close, drain replies for 2 s, and exit.
+        \end{itemize}
+      \end{block}
+
+      \smallskip
+      \begin{block}{Machine link}
+        \footnotesize
+        \begin{itemize}
+          \item Machine mode prints a header, one line per field, and a blank
+                line; diagnostics go to stderr.
+          \item A PING reply adds \texttt{CONNECTED} (ignored by the GUI);
+                field values escape newlines, backslashes, and quotes.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ============================================================
+\section{Server Design}
+
+\begin{frame}{Server Design}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.47\textwidth}
+      \centering
+      \resizebox{0.93\linewidth}{!}{%
+        \begin{tikzpicture}[
+          loopBox/.style={box,text width=5.0cm,minimum height=0.62cm,
+            inner sep=3pt,font=\footnotesize},
+          loopArrow/.style={arrow}
+        ]
+          \node[strongbox,text width=5.0cm,minimum height=0.62cm,
+                inner sep=3pt,font=\footnotesize] (wait) at (0,0)
+            {\texttt{epoll\_wait}: sockets, signal, or next timer};
+          \node[loopBox] (events) at (0,-0.90)
+            {Accept clients; read frames; write queued bytes; handle signals};
+          \node[loopBox] (timers) at (0,-1.80)
+            {Run due timers (at most 1,000 per turn)};
+          \node[loopBox] (flush) at (0,-2.70)
+            {Flush queued output to ready clients};
+          \node[loopBox] (reap) at (0,-3.60)
+            {Free clients that closed this turn};
+
+          \foreach \a/\b in {wait/events,events/timers,timers/flush,flush/reap}
+            \draw[loopArrow] (\a) -- (\b);
+          \draw[loopArrow] (reap.east) -- ++(0.55,0) |-
+            node[pos=0.52,right,font=\scriptsize,inner sep=1pt]{repeat}
+            (wait.east);
+        \end{tikzpicture}%
+      }
+    \end{column}
+
+    \begin{column}{0.50\textwidth}
+      \begin{block}{Inside the server}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Network loop:} one thread, non-blocking sockets, one
+                \texttt{epoll} set; bounded buffers per client.
+          \item \textbf{Dispatcher:} command table with login and room flags;
+                one reply per request.
+          \item Session data lives on the connection; a timer heap runs the
+                5 s sweep and 100 ms tick.
+          \item Modules share one SQLite connection. Logs are UTC lines with
+                command, sequence, code, and duration; secrets are never
+                logged; \texttt{SIGHUP} reopens the log.
+        \end{itemize}
+      \end{block}
+
+      \vspace{0.08em}
+      \begin{block}{Key limits}
+        \footnotesize
+        \begin{tabular}{@{}ll@{\hspace{1.2em}}ll@{}}
+          Max clients & 1,024 & Output slow limit & 1 MiB \\
+          Default port & 9000 & Slow warning & 50 ms \\
+          Read chunk & 16 KiB & Max payload & 65,536 B \\
+        \end{tabular}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ============================================================
+\section{Server Logic Design}
+
+\begin{frame}{Server Logic: Request Processing}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \centering
+      \resizebox{0.98\linewidth}{!}{%
+        \begin{tikzpicture}[
+          flowBox/.style={box,text width=3.30cm,minimum height=0.58cm,
+            inner sep=3pt,font=\footnotesize},
+          branchBox/.style={box,text width=2.25cm,minimum height=0.52cm,
+            inner sep=2pt,font=\scriptsize,fill=red!5,
+            draw=red!45!black},
+          flowArrow/.style={arrow},
+          branchArrow/.style={-{Latex[length=1.7mm]},thin,draw=red!45!black},
+          edgeLabel/.style={font=\scriptsize,inner sep=1.5pt,fill=white}
+        ]
+          \node[flowBox] (frame) at (0,0) {Complete frame in input buffer};
+          \node[flowBox] (parse) at (0,-1.0) {Parse header and fields};
+          \node[flowBox] (known) at (0,-2.0) {Known command?};
+          \node[flowBox] (guard) at (0,-3.0)
+            {Login and room flags passed?};
+          \node[flowBox] (handler) at (0,-4.0)
+            {Call the command handler};
+          \node[flowBox] (reply) at (0,-5.0)
+            {Queue exactly one reply};
+
+          \node[branchBox] (bparse) at (4.3,-1.0)
+            {400 if sequence is readable;\\else close};
+          \node[branchBox] (bknown) at (4.3,-2.0)
+            {400 \texttt{unknown\_command}};
+          \node[branchBox] (bguard) at (4.3,-3.0)
+            {401 \texttt{login\_required}\\409 \texttt{not\_in\_room}};
+          \node[branchBox] (bhandler) at (4.3,-4.0)
+            {500 \texttt{internal\_error}};
+
+          \draw[flowArrow] (frame) -- (parse);
+          \draw[flowArrow] (parse) -- (known);
+          \draw[flowArrow] (known) -- (guard);
+          \draw[flowArrow] (guard) -- (handler);
+          \draw[flowArrow] (handler) -- (reply);
+
+          \draw[branchArrow] (parse.east) -- node[edgeLabel,above]{bad} (bparse.west);
+          \draw[branchArrow] (known.east) --
+            node[edgeLabel,above]{no} (bknown.west);
+          \draw[branchArrow] (guard.east) --
+            node[edgeLabel,above]{no} (bguard.west);
+          \draw[branchArrow] (handler.east) --
+            node[edgeLabel,above]{no reply} (bhandler.west);
+        \end{tikzpicture}%
+      }
+    \end{column}
+
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Routing, replies, and logs}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Guards:} \texttt{PING}, \texttt{REGISTER}, and
+                \texttt{LOGIN} work before sign-in; all other commands need a
+                session (401).
+          \item \textbf{Room:} \texttt{ROOM\_LEAVE}, \texttt{ROOM\_KICK},
+                \texttt{ITEM\_CREATE}, \texttt{BID}, and \texttt{BUY\_NOW}
+                need a current room (409).
+          \item \textbf{Errors:} a malformed command with a readable sequence
+                gets 400; a bad frame or non-command payload closes the link.
+          \item \textbf{Reply:} a handler replies once; a missing reply becomes
+                500 \texttt{internal\_error}. Actions queue events as they
+                finish, so events may come before the reply.
+          \item \textbf{Log:} each request records client, user, command,
+                sequence, code, and duration; over 50 ms adds a warning.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Server Logic: Sessions, Timeouts, and Timers}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.53\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        stateBox/.style={box,minimum width=2.80cm,minimum height=0.60cm,
+          font=\footnotesize,inner sep=2pt},
+        flowArrow/.style={arrow},
+        transLabel/.style={font=\scriptsize,align=left,inner sep=1.5pt}
+      ]
+        \node[stateBox] (new) at (0.55,0)
+          {\textbf{Not logged in}\\connection open};
+        \node[stateBox,fill=hustprimary!12] (sess) at (0.55,-1.7)
+          {\textbf{Logged in}\\one session on this link};
+
+        \draw[flowArrow] (new.south) --
+          node[transLabel,right=4pt,pos=0.5]{LOGIN succeeds:\\token + server time}
+          (sess.north);
+        \draw[flowArrow] (sess.west) .. controls (-1.55,-1.7) and (-1.55,0) ..
+          node[transLabel,anchor=east,pos=0.5]{LOGOUT: session\\ends; link stays\\open}
+          (new.west);
+
+        \node[font=\footnotesize,align=center,text width=6.9cm] at (0.35,-3.05)
+          {A 30 s login deadline or 45 s of silence closes the link. Peer
+           close, protocol error, slow output, or server stop also closes it.
+           A valid frame resets the idle timer; the 5 s sweep enforces both
+           deadlines.};
+      \end{tikzpicture}
+    \end{column}
+
+    \begin{column}{0.45\textwidth}
+      \begin{block}{Session rules}
+        \scriptsize
+        \begin{itemize}
+          \item One login per account; a second connection gets 409
+                \texttt{already\_logged\_in}.
+          \item Session data: user ID, username, room ID, and a random 32-hex
+                token returned once and never logged.
+          \item \texttt{LOGOUT} ends the session on the same link and restarts
+                the login deadline. Session end leaves the room and tells
+                remaining members; shutdown skips the broadcast.
+        \end{itemize}
+      \end{block}
+
+      \smallskip
+      \begin{block}{Timer engine}
+        \scriptsize
+        \begin{itemize}
+          \item A min-heap orders timers; loop callbacks may add or cancel
+                them. The loop sleeps until the next timer.
+          \item Periodic timers re-arm and skip missed periods; monotonic time
+                drives timeouts, while wall-clock epoch fills visible
+                deadlines.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Server Logic: Consistency, Recovery, and Shutdown}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        txBox/.style={box,text width=4.5cm,minimum height=0.50cm,
+          inner sep=3pt,font=\footnotesize},
+        txStrong/.style={strongbox,text width=4.5cm,minimum height=0.50cm,
+          inner sep=3pt,font=\footnotesize},
+        txArrow/.style={arrow}
+      ]
+        \node[font=\small\bfseries,text=hustprimary] at (0,0.56)
+          {Write path for an accepted bid};
+        \node[txStrong] (begin) at (0,0)
+          {\texttt{BEGIN IMMEDIATE} transaction};
+        \node[txBox] (update) at (0,-0.9)
+          {Update item: ACTIVE and old price match};
+        \node[txBox] (insert) at (0,-1.8)
+          {Insert one accepted bid row};
+        \node[txBox] (commit) at (0,-2.7)
+          {Check one row changed, then commit};
+        \node[txBox] (memory) at (0,-3.6)
+          {Update memory and queue events};
+
+        \node[txBox,draw=red!45!black,fill=red!5,text width=2.1cm,
+          minimum height=0.50cm] (fail) at (3.9,-2.7)
+          {0 rows or error:\\rollback, no\\memory change};
+
+        \foreach \a/\b in {begin/update,update/insert,insert/commit,commit/memory}
+          \draw[txArrow] (\a) -- (\b);
+        \draw[-{Latex[length=1.7mm]},thin,draw=red!50!black]
+          (commit.east) -- (fail.west);
+      \end{tikzpicture}
+      \par\vspace{0.3em}
+      \begin{minipage}{0.93\linewidth}
+        \footnotesize
+        A guarded update makes a second request with the same old price fail
+        with 409. Room creation, Buy Now, auction finish, and room close
+        follow the same rule: commit the change before memory or events.
+      \end{minipage}
+    \end{column}
+
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Restart recovery}
+        \scriptsize
+        \begin{enumerate}
+          \item Open the log and database; create the schema if missing.
+          \item Close room visits left open; no TCP session survives a restart.
+          \item Close rooms whose saved seller-away deadline has passed.
+          \item For ACTIVE items, expired ones close at the saved deadline as
+                SOLD or UNSOLD; live ones keep price, bidder, and deadline.
+                Start timers, then listen.
+        \end{enumerate}
+      \end{block}
+
+      \smallskip
+      \begin{block}{Normal shutdown}
+        \scriptsize
+        A stop signal ends the loop: flush and close clients, run session
+        hooks, stop timers, free auctions, close the database, and log the
+        final line. Saved sales and deadlines stay in SQLite.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Data Model (ERD)}
+  \centering
+  \resizebox{0.84\linewidth}{!}{%
+    \begin{tikzpicture}[
+      erdBody/.style={draw=hustprimary!65,fill=hustprimary!3,
+        text width=3.12cm,inner sep=2.2pt,align=left,
+        font=\scriptsize,line width=0.45pt},
+      erdHead/.style={draw=hustprimary!65,fill=hustprimary!17,
+        text width=3.12cm,minimum height=0.42cm,inner sep=2.2pt,
+        align=center,font=\footnotesize\bfseries,
+        text=hustprimary!85!black,line width=0.45pt},
+      erdRel/.style={draw=hustprimary!70,line width=0.55pt},
+      erdCard/.style={font=\scriptsize,fill=white,inner sep=1.5pt}
+    ]
+      % Table headers
+      \node[erdHead,anchor=north west] at (0,0) {ROOMS};
+      \node[erdHead,anchor=north west] at (4.50,0) {USERS};
+      \node[erdHead,anchor=north west] at (9.00,0) {ITEMS};
+      \node[erdHead,anchor=north west] (visitsH) at (0,-3.20) {ROOM\_VISITS};
+      \node[erdHead,anchor=north west] at (4.50,-2.85) {BIDS};
+
+      % Table columns
+      \node[erdBody,anchor=north west] (rooms) at (0,-0.42)
+        {PK id\\ FK owner\_id\\ name\\ description\\ password\_hash\\
+         is\_open\\ created\_at};
+      \node[erdBody,anchor=north west] at (4.50,-0.42)
+        {PK id\\ UQ username\\ pass\_hash\\ salt\\ created\_at};
+      \node[erdBody,anchor=north west] at (9.00,-0.42)
+        {PK id\\ FK room\_id\\ FK seller\_id\\ FK winner\_id\\ name\\
+         description\\ start\_price\\ buy\_now\_price\\ current\_price\\
+         final\_price\\ status\\ duration\_sec\\ scheduled\_start\\
+         started\_at\\ ended\_at};
+      \node[erdBody,anchor=north west] at (0,-3.62)
+        {PK id\\ FK room\_id\\ FK user\_id\\ joined\_at\\ left\_at};
+      \node[erdBody,anchor=north west] at (4.50,-3.27)
+        {PK id\\ FK item\_id\\ FK user\_id\\ amount\\ created\_at\\
+         accepted};
+
+      % Relationships
+      \draw[erdRel] (3.275,-0.95) -- (4.50,-0.95);
+      \node[erdCard] at (3.44,-0.95) {N};
+      \node[erdCard] at (4.33,-0.95) {1};
+
+      \draw[erdRel] (7.775,-1.15) -- (9.00,-1.15);
+      \node[erdCard] at (7.94,-1.15) {1};
+      \node[erdCard] at (8.83,-1.15) {N};
+
+      \draw[erdRel] (3.275,-2.30) -- (9.00,-2.30);
+      \node[erdCard] at (3.44,-2.30) {1};
+      \node[erdCard] at (8.83,-2.30) {N};
+
+      \draw[erdRel] (rooms.south) -- (visitsH.north)
+        node[erdCard,pos=0.30,right=1pt] {1}
+        node[erdCard,pos=0.72,right=1pt] {N};
+
+      \draw[erdRel] (7.775,-4.10) -- (9.00,-4.10);
+      \node[erdCard] at (7.94,-4.10) {N};
+      \node[erdCard] at (8.83,-4.10) {1};
+
+      % Key
+      \node[font=\scriptsize,anchor=north] at (6.1375,-5.72)
+        {PK: primary key \quad FK: foreign key \quad UQ: unique \quad
+         1:N: one-to-many};
+    \end{tikzpicture}%
+  }
+\end{frame}
+
+% ============================================================
+\section{Business Logic Design}
+
+\begin{frame}{Business Logic: Accounts, Rooms, and Access}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Accounts and password storage}
+        \footnotesize
+        \begin{itemize}
+          \item Username: 3 to 32 letters, digits, or underscores, unique.
+                Password: 8 to 128 bytes.
+          \item Passwords use a random 16-byte salt and SHA-256 hash; login
+                compares hashes in constant time.
+          \item Change password verifies the old one, then makes a new salt
+                and hash.
+          \item Duplicate registration returns 409; bad credentials return
+                401. One account has one login. Hashes protect the database;
+                TCP is not encrypted.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Rooms, roles, and seller-away time}
+        \scriptsize
+        \begin{itemize}
+          \item Signed-in users outside a room may create one: name 1 to 100
+                characters, description up to 1024, optional password up to
+                128.
+          \item A room password makes it private and is stored hashed. The
+                room and first owner visit are created in one transaction.
+          \item One room per user. Joining a private room needs its password;
+                closed rooms are rejected; only members see private items.
+          \item The owner is the seller; other members are buyers. Ownership
+                comes from the room and session, not the request. The owner
+                may kick others, not themselves.
+          \item If the owner leaves, logs out, or disconnects, a 120 s room
+                deadline starts. Returning cancels it; bids still work until
+                expiry. Then the room closes, unfinished items are canceled,
+                sold items stay, and members stay signed in.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Business Logic: Items and Auctions}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Items and the queue}
+        \scriptsize
+        \begin{itemize}
+          \item Only the signed-in owner of an open room adds items: name 1
+                to 100, description up to 1024; start at least 0; Buy Now
+                above start; duration positive; scheduled start 0 means now.
+          \item A new item is PENDING with current price equal to start; one
+                ACTIVE item per room.
+          \item An idle room starts its earliest eligible PENDING item (by
+                scheduled start, creation time, id); it ends at start plus
+                duration.
+          \item Only PENDING items can be deleted (state DELETED; bids stay);
+                other states get 409. Lists: all/past/current/upcoming; search
+                by keyword, time range, status; active item first.
+        \end{itemize}
+      \end{block}
+      \vspace{0.10em}
+      \centering
+      \begin{tikzpicture}[
+        st/.style={draw=hustprimary!60,fill=hustprimary!5,rounded corners=3pt,
+          minimum width=1.45cm,minimum height=0.42cm,font=\scriptsize,inner sep=1pt},
+        stArrow/.style={-{Latex[length=1.5mm]},draw=hustprimary!75,thin},
+        stLabel/.style={font=\scriptsize,align=center,fill=white,inner sep=0.5pt}
+      ]
+        \node[st] (pending) at (0,0) {PENDING};
+        \node[st] (active) at (2.65,0) {ACTIVE};
+        \node[st] (sold) at (5.35,0.45) {SOLD};
+        \node[st] (unsold) at (5.35,-0.45) {UNSOLD};
+        \node[st,fill=black!6,draw=black!45] (deleted) at (0,-0.90) {DELETED};
+        \draw[stArrow] (pending) -- node[stLabel,above]{start} (active);
+        \draw[stArrow] (active) -- node[stLabel,above,sloped,fill=none,inner sep=1.5pt]{sold} (sold);
+        \draw[stArrow] (active) -- node[stLabel,below,sloped,fill=none,inner sep=1.5pt]{no bid} (unsold);
+        \draw[stArrow] (pending) -- node[stLabel,right]{delete} (deleted);
+      \end{tikzpicture}
+    \end{column}
+
+    \begin{column}{0.50\textwidth}
+      \begin{block}{Bids, Buy Now, and the auction end}
+        \scriptsize
+        \begin{itemize}
+          \item A bid or purchase needs the active item in the caller's open
+                room, before the deadline; the caller is a member and not the
+                seller.
+          \item Minimum bid: current price plus 10,000 VND. At or above Buy
+                Now, the Buy Now path sells at the Buy Now price.
+          \item An accepted bid saves price, top bidder, deadline, and one
+                accepted bid row in one transaction. With under 30 s left, the
+                deadline becomes now plus 30 s.
+          \item One time warning at 30 s or less; a late bid that extends the
+                auction resets it.
+          \item Buy Now sells at once and records buyer, final price, and an
+                accepted bid at that price. At expiry the top bidder wins at
+                current price, or the item is UNSOLD; the end time is saved,
+                the result queued, and the next item starts.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Business Logic: History, Statistics, and Data Rules}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{History and statistics}
+        \scriptsize
+        \begin{itemize}
+          \item History lists finished items (SOLD or UNSOLD) where the user
+                is the seller, the winner, or placed an accepted bid.
+          \item Filters: all, bid (accepted bid), won (winner and SOLD), sold
+                (seller and SOLD); newest end time first, then ID.
+          \item Stats: rooms joined (distinct visited), accepted bids (rows;
+                Buy Now adds one), items won and spent (SOLD won and their
+                price sum), items sold and earned (SOLD sold and their price
+                sum).
+          \item Unsold or canceled items add no win, sale, or money; accepted
+                bids still count after a room closes. Limits: rooms 16, items
+                4, search 4, history 20; no paging.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.50\textwidth}
+      \begin{block}{Data model and protection}
+        \scriptsize
+        \renewcommand{\arraystretch}{1.08}
+        \begin{tabular}{@{}l@{\hspace{0.5em}}p{0.73\linewidth}@{}}
+          \textbf{users} & account, salt, password hash \\
+          \textbf{rooms} & name, owner, password flag, open flag \\
+          \textbf{items} & room, seller, prices, state, winner, times \\
+          \textbf{bids} & item, user, amount, time, accepted \\
+          \textbf{room\_visits} & room, user, start, end \\
+          \textbf{room\_deadlines} & room, close time (ms) \\
+        \end{tabular}
+        \smallskip
+
+        \begin{itemize}
+          \item Foreign keys are on; checks cover lengths, prices, states,
+                winner different from seller, SOLD needing winner, final price
+                and end time, and leave time not before join.
+          \item One ACTIVE item per room (partial unique index);
+                \texttt{open\_rooms} needs the open flag and no passed
+                deadline.
+          \item Triggers save the 120 s owner deadline when the owner leaves
+                and delete it on return.
+          \item Queries bind values; transactions protect multi-row changes;
+                soft deletes keep bid rows.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

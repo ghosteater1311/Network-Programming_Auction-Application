@@ -1,13 +1,23 @@
+/* =========================================================================
+ * test_frame.c — Unit tests for 4-byte length framing in common/common.c
+ *
+ * Tests: every prefix needs more bytes, empty/oversized lengths rejected
+ *        from header alone, big-endian byte order, and glued frames in a stream.
+ * Output: pass/fail check counts printed by TEST_REPORT("frame").
+ * ========================================================================= */
+
 #include <string.h>
 
 #include "check.h"
 #include "common.h"
 
+/* Write a big-endian payload length into the 4-byte frame header. */
 static void make(uint8_t *out, uint32_t plen)
 {
     frame_put_len(out, plen);
 }
 
+/* Every strict prefix of a frame waits for more bytes; the full frame is OK. */
 static void test_prefixes(void)
 {
     uint8_t f[FRAME_HDR + 5];
@@ -28,6 +38,7 @@ static void test_prefixes(void)
     CHECK(memcmp(p, "HELLO", 5) == 0);
 }
 
+/* Length 0 is empty; > MAX_FRAME is rejected right after 4 header bytes. */
 static void test_limits(void)
 {
     uint8_t h[FRAME_HDR];
@@ -54,6 +65,7 @@ static void test_limits(void)
     CHECK_INT(pl, MAX_FRAME);
 }
 
+/* Length bytes must be big-endian (most significant byte first). */
 static void test_byte_order(void)
 {
     uint8_t h[FRAME_HDR];
@@ -64,6 +76,7 @@ static void test_byte_order(void)
     CHECK_INT(h[3], 0x03);
 }
 
+/* Three frames glued together are read one by one; then wait for more. */
 static void test_stream(void)
 {
     /* three frames glued together, consumed one by one */
@@ -91,6 +104,7 @@ static void test_stream(void)
     CHECK_INT(frame_peek(s + pos, n - pos, &p, &pl), FRAME_NEED_MORE);
 }
 
+/* Entry point: run all framing tests and print the report. */
 int main(void)
 {
     test_prefixes();

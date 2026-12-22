@@ -1,5 +1,25 @@
 #!/usr/bin/env python3
-"""Run with python3 client/gui/ui.py --connect after building the C client."""
+"""Online Auction System — Graphical User Interface (PySide6).
+
+Role:   Draws the desktop window (Lobby, Auction, History tabs + Activity log)
+        and starts the compiled C client (auction_client --machine) as a child
+        process. All TCP networking, framing, and heartbeats stay in C.
+Input:  User clicks/forms, and decoded reply/event blocks from machine.py.
+Output: Visual screen updates, confirmation dialogs, friendly Activity messages,
+        and quoted text commands written to the C client pipe.
+
+Run with: python3 client/gui/ui.py --connect (after building the C client).
+
+Main sections in App:
+  - Window setup & styles (_style, _build, _table)
+  - Three tabs (_build_lobby, _build_auction, _build_history)
+  - Helpers & popup dialogs (_log, _list_rows, ask_form, search_dialog)
+  - Child C client link & pipes (connect, _close, _send, _read)
+  - State & button rules (_controls, _reset_room, _reset_account)
+  - Account & room actions (register, login, rooms, create/join/leave/kick)
+  - Auction & live event actions (items, bid, Buy Now, timers, _handle_event)
+  - History & personal statistics
+"""
 import argparse
 from collections import deque
 import math
@@ -26,6 +46,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class App(QMainWindow):
+    """Main desktop window. Holds UI state and links to one C client process."""
+
     def __init__(self, host="127.0.0.1", port=9000, client=None):
         super().__init__()
         self.setWindowTitle("Online Auction System")
@@ -52,6 +74,7 @@ class App(QMainWindow):
         self._log("Connect to the server, then register or log in.")
 
     def _style(self):
+        """Apply button names and the Qt style sheet (colors, spacing, fonts)."""
         self.connect_btn.setObjectName("primary")
         for name in ("Log in", "Create room", "New item", "Bid"):
             self.buttons[name].setObjectName("primary")
@@ -81,6 +104,7 @@ class App(QMainWindow):
         """)
 
     def _build(self, host, port):
+        """Build the main window: connection bar, seller-away banner, 3 tabs, Activity log."""
         central = QWidget(self)
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
@@ -134,6 +158,11 @@ class App(QMainWindow):
 
     @staticmethod
     def _table(headers):
+        """Create a read-only single-selection table with styled headers for one list.
+
+        Input:  column titles list.
+        Output: configured QTableWidget (the Name/Item column stretches to fill width).
+        """
         table = QTableWidget(0, len(headers))
         table.setHorizontalHeaderLabels(headers)
         table.verticalHeader().setVisible(False)
@@ -152,6 +181,7 @@ class App(QMainWindow):
     # -- lobby -------------------------------------------------------------
 
     def _build_lobby(self):
+        """Build the Lobby tab: Account buttons, room list, and room details label."""
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
@@ -197,6 +227,7 @@ class App(QMainWindow):
     # -- auction -----------------------------------------------------------
 
     def _build_auction(self):
+        """Build the Auction tab: active item label, clock, item table, and bid/buy controls."""
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
@@ -261,6 +292,7 @@ class App(QMainWindow):
     # -- history -----------------------------------------------------------
 
     def _build_history(self):
+        """Build the History tab: filter bar, finished-auction table, and statistics grid."""
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
@@ -297,15 +329,17 @@ class App(QMainWindow):
         self.tabs.addTab(tab, "History")
         self.filter_box.currentTextChanged.connect(self.refresh_history)
 
-    # -- logging / status --------------------------------------------------
+    # -- logging / status / helpers ----------------------------------------
 
     def _log(self, text):
+        """Append one timestamped message to the Activity panel at the bottom."""
         self.log_view.appendPlainText("[%s] %s" % (time.strftime("%H:%M:%S"), text))
         scroll = self.log_view.verticalScrollBar()
         scroll.setValue(scroll.maximum())
 
     @staticmethod
     def _int(value, default=0):
+        """Turn server text into an int; return default when missing or invalid."""
         try:
             return int(value)
         except (TypeError, ValueError):
@@ -313,6 +347,7 @@ class App(QMainWindow):
 
     @staticmethod
     def _money(value):
+        """Format a number of VND with thousands separators (e.g. 150,000)."""
         try:
             return "{:,}".format(int(value))
         except (TypeError, ValueError):
@@ -320,6 +355,11 @@ class App(QMainWindow):
 
     @staticmethod
     def _list_rows(fields, prefix):
+        """Convert flat server fields (e.g. room_0_name, room_1_name) into a list of dicts.
+
+        Input:  reply fields dictionary and prefix ("room", "item", or "history").
+        Output: list of row dictionaries without the prefix.
+        """
         count = App._int(fields.get("count"))
         rows = []
         for i in range(count):
@@ -329,7 +369,12 @@ class App(QMainWindow):
         return rows
 
     def ask_form(self, title, fields):
-        """Show a modal form; fields = (key, label, default, secret)."""
+        """Show a modal popup form and return typed values.
+
+        Input:  title text and a list of (key, label, default, secret) tuples;
+                secret=True hides the text as password dots.
+        Output: dictionary key -> text, or None if the user cancelled.
+        """
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         form = QFormLayout(dialog)
@@ -354,6 +399,7 @@ class App(QMainWindow):
             dialog.deleteLater()
 
     def search_dialog(self):
+        """Open the item search popup (text, time range, status), then send ITEM_SEARCH."""
         dialog = QDialog(self)
         dialog.setWindowTitle("Search items")
         form = QFormLayout(dialog)
@@ -383,6 +429,7 @@ class App(QMainWindow):
                    lambda fields: self._show_results("Search results", self._list_rows(fields, "item")))
 
     def _show_results(self, title, rows):
+        """Show search results in a non-blocking popup table (or "No matching items")."""
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         dialog.resize(780, 360)
@@ -410,8 +457,11 @@ class App(QMainWindow):
         dialog.setAttribute(Qt.WA_DeleteOnClose)
         dialog.open()
 
-    # The C client owns the socket and heartbeat. Qt owns the child process.
+    # -- child C client connection & local pipes ---------------------------
+    # The C client owns the TCP socket and heartbeat. Qt owns the child process.
+
     def connect(self):
+        """Start auction_client in --machine mode and send an initial PING handshake."""
         if self.conn:
             return
         host = self.host_edit.text().strip() or "127.0.0.1"
@@ -432,28 +482,34 @@ class App(QMainWindow):
         proc.start(self.binary, [host, str(port), "--machine"])
 
     def _connected(self, fields):
+        """Called after the initial PING reply arrives: mark connection ready and enable buttons."""
         self.connected = True
         self.status_label.setText("Connected")
         self._log("Connected. Register or log in.")
         self._controls()
 
     def _stderr(self):
+        """Copy human-readable notices/errors from the C client error pipe into Activity."""
         if self.sender() == self.conn and self.conn:
             message = bytes(self.conn.readAllStandardError()).decode(errors="replace").strip()
             self._log(message)
 
     def _process_error(self, error):
+        """Reset the window if the C client program could not be started."""
         if self.sender() == self.conn and error == QProcess.FailedToStart:
             self._close(f"Cannot start {self.binary}. Build the client or use --client.")
 
     def _finished(self):
+        """Called when the C client exits: close cleanly and ask the user to reconnect."""
         if self.sender() == self.conn:
             self._close("Connection ended. Reconnect and log in again.")
 
     def disconnect(self):
+        """Disconnect button action: stop the C client and clear all session state."""
         self._close("Disconnected")
 
     def _close(self, reason):
+        """Stop the C client process, clear account/room state, and log the reason."""
         proc, self.conn = self.conn, None
         self.timeout.stop()
         self.pending.clear()
@@ -470,10 +526,15 @@ class App(QMainWindow):
             proc.deleteLater()
 
     def closeEvent(self, event):
+        """Close the window cleanly: disconnect the C client process first."""
         self.disconnect()
         super().closeEvent(event)
 
     def _send(self, command, fields=None, callback=None):
+        """Encode one command via machine.py, write it to the C client pipe, and queue its callback.
+
+        Starts a 15-second reply timeout while waiting for the server answer.
+        """
         if not self.conn or (not self.connected and command != "PING"):
             self._log("Connect to the server first.")
             return
@@ -490,6 +551,14 @@ class App(QMainWindow):
         self.pending.append((command, callback))
 
     def _read(self):
+        """Read output from the C client pipe and process every decoded block.
+
+        Logic:
+          - Update local clock offset whenever a message includes server_time.
+          - Route EVT blocks to _handle_event() immediately.
+          - For RES blocks, check the sequence number increases (never reusing old
+            replies), pop the matching callback, and log only safe error text.
+        """
         proc = self.conn
         if not proc or self.sender() != proc:
             return
@@ -523,8 +592,14 @@ class App(QMainWindow):
         except (ValueError, KeyError):
             self._close("Invalid client response")
 
-    # Account and room state
+    # -- account & room state / button permissions -------------------------
+
     def _controls(self):
+        """Enable or disable buttons and tabs based on current state and role.
+
+        Rules: disconnected -> only Connect; logged in -> rooms/search/history;
+        owner -> Kick/New item/Delete waiting item; buyer -> Bid/Buy Now on active item.
+        """
         self.connect_btn.setEnabled(self.conn is None)
         self.disconnect_btn.setEnabled(self.conn is not None)
         self.host_edit.setEnabled(self.conn is None)
@@ -554,6 +629,7 @@ class App(QMainWindow):
         self.buttons["Buy Now"].setEnabled(can_bid)
 
     def _reset_room(self):
+        """Leave the current room on screen: clear room/item/bid state and go back to the Lobby tab."""
         self.room_id = self.owner_id = 0
         self._room_deadline({})
         self.current_item = self.ends_at = 0
@@ -568,6 +644,7 @@ class App(QMainWindow):
         self._controls()
 
     def _reset_account(self):
+        """Clear logged-in account, rooms, history, and statistics; also reset room state."""
         self.logged_in = False
         self.user_id = 0
         self.username = ""
@@ -582,6 +659,7 @@ class App(QMainWindow):
         self._reset_room()
 
     def _tab_changed(self, index):
+        """Auto-refresh the data for the tab the user just opened (only when logged in)."""
         if not self.logged_in:
             return
         if index == 0:
@@ -593,6 +671,7 @@ class App(QMainWindow):
             self.refresh_stats()
 
     def _credentials(self, title, command, callback):
+        """Shared popup for username/password commands (REGISTER and LOGIN)."""
         fields = self.ask_form(title, [
             ("username", "Username", "", False),
             ("password", "Password", "", True),
@@ -601,13 +680,16 @@ class App(QMainWindow):
             self._send(command, fields, callback)
 
     def register_dialog(self):
+        """Open the Register form and show a short success message from the reply."""
         self._credentials("Register", "REGISTER", lambda f: self._log(
             f"Registered {f['username']}. Log in to continue."))
 
     def login_dialog(self):
+        """Open the Log in form; on success run _after_login()."""
         self._credentials("Log in", "LOGIN", self._after_login)
 
     def _after_login(self, fields):
+        """Save user ID/name, switch UI to logged-in state, and load the room list."""
         self.logged_in = True
         self.user_id = int(fields["user_id"])
         self.username = fields["username"]
@@ -617,6 +699,7 @@ class App(QMainWindow):
         self.refresh_rooms()
 
     def change_password_dialog(self):
+        """Open the Change password form with masked old/new password boxes."""
         fields = self.ask_form("Change password", [
             ("old_password", "Old password", "", True),
             ("new_password", "New password", "", True),
@@ -625,19 +708,28 @@ class App(QMainWindow):
             self._send("CHANGE_PASS", fields, lambda _: self._log("Password changed."))
 
     def logout(self):
+        """Send LOGOUT; the server reply then runs _after_logout()."""
         self._send("LOGOUT", callback=self._after_logout)
 
     def _after_logout(self, fields):
+        """Clear account/room state after a successful logout."""
         self._reset_account()
         self._log("Logged out.")
 
     @staticmethod
     def _selected(table, rows):
+        """Return the full row dictionary for the table's selected row (or {} if none)."""
         index = table.currentRow()
         return rows[index] if 0 <= index < len(rows) else {}
 
     @staticmethod
     def _fill(table, rows, columns, storage=None):
+        """Replace table rows using a column formatter and remember them in storage.
+
+        Logic: blocks selection signals while refilling, then re-selects the
+        previously selected item (if it is not already SOLD/UNSOLD) and shows
+        the row description as a tooltip.
+        """
         previous = App._selected(table, storage or []).get("id")
         table.blockSignals(True)
         table.setRowCount(0)
@@ -654,10 +746,12 @@ class App(QMainWindow):
         table.blockSignals(False)
 
     def refresh_rooms(self):
+        """Request the room list from the server when logged in."""
         if self.logged_in:
             self._send("ROOM_LIST", callback=self._after_rooms)
 
     def _after_rooms(self, fields):
+        """Fill the room table from the reply and refresh current room details if inside one."""
         rows = self._list_rows(fields, "room")
         self._fill(self.rooms_table, rows, lambda r: (
             r["id"], r["name"], r["owner_id"], r["member_count"],
@@ -666,16 +760,19 @@ class App(QMainWindow):
             self.refresh_room_info()
 
     def _room_selected(self):
+        """When a room row is clicked in the Lobby, ask the server for its details."""
         if self.logged_in and not self.room_id:
             self.refresh_room_info()
 
     def refresh_room_info(self):
+        """Send ROOM_INFO for the current room, or for the selected Lobby room."""
         selected = self._selected(self.rooms_table, self.room_rows)
         room_id = self.room_id or selected.get("id")
         if room_id:
             self._send("ROOM_INFO", {"room_id": room_id}, self._after_room_info)
 
     def _after_room_info(self, fields):
+        """Show room details text; if inside the room, also update owner ID and seller-away timer."""
         room_id = int(fields["room_id"])
         selected = self._selected(self.rooms_table, self.room_rows)
         if room_id != (self.room_id or self._int(selected.get("id"))):
@@ -691,6 +788,11 @@ class App(QMainWindow):
             f"{members} · {fields['description']}")
 
     def create_room_dialog(self):
+        """Ask for room details (blank password = public) and send ROOM_CREATE.
+
+        The server auto-joins the creator as Seller, so the reply goes straight
+        to _after_join() without sending a second ROOM_JOIN command.
+        """
         fields = self.ask_form("Create room", [
             ("name", "Name", "", False),
             ("description", "Description", "", False),
@@ -700,6 +802,7 @@ class App(QMainWindow):
             self._send("ROOM_CREATE", fields, self._after_join)
 
     def join_selected(self):
+        """Join the selected room, asking for a masked password if it is private."""
         if self.room_id:
             return
         room = self._selected(self.rooms_table, self.room_rows)
@@ -715,6 +818,10 @@ class App(QMainWindow):
         self._send("ROOM_JOIN", fields, self._after_join)
 
     def _after_join(self, fields):
+        """Save room ID, owner/role, seller-away timer, and any active auction from the reply.
+
+        Used for both ROOM_CREATE and ROOM_JOIN so late joiners see live price/clock right away.
+        """
         self.room_id = int(fields["room_id"])
         self.owner_id = self._int(fields.get("owner_id"))
         self._room_deadline(fields)
@@ -730,15 +837,18 @@ class App(QMainWindow):
             self.tabs.setCurrentIndex(1)
 
     def leave_room(self):
+        """Send ROOM_LEAVE for the current room."""
         self._send("ROOM_LEAVE", callback=self._after_leave)
 
     def _after_leave(self, fields):
+        """Build the leave message (mentioning the 2-minute rejoin window if present)."""
         message = f"Left room #{self.room_id}."
         if "closes_at_ms" in fields:
             message += " Rejoin within 2 minutes to keep your room open."
         self._left(message)
 
     def _left(self, message):
+        """Log why the room was left, clear room state, and refresh Lobby if shown."""
         self._log(message)
         in_lobby = self.tabs.currentIndex() == 0
         self._reset_room()
@@ -746,17 +856,21 @@ class App(QMainWindow):
             self.refresh_rooms()
 
     def kick_dialog(self):
+        """Ask for a target user ID (owner only) and send ROOM_KICK."""
         fields = self.ask_form("Remove member", [("target_user_id", "User ID", "", False)])
         if fields:
             self._send("ROOM_KICK", fields)
 
-    # Auctions and live events
+    # -- auctions, timers, and live events ---------------------------------
+
     def refresh_items(self):
+        """Request the item list for the current room and selected filter (all/current/upcoming/past)."""
         if self.room_id:
             self._send("ITEM_LIST", {"room_id": self.room_id,
                                      "status": self.item_filter.currentText()}, self._after_items)
 
     def _after_items(self, fields):
+        """Fill the item table from the reply; sync the live auction if an item is ACTIVE."""
         if int(fields["room_id"]) != self.room_id:
             return
         rows = self._list_rows(fields, "item")
@@ -772,12 +886,14 @@ class App(QMainWindow):
         self._controls()
 
     def _active(self, item_id, amount, ends_at):
+        """Show the current active item ID, latest price, and its end timestamp."""
         self.current_item = int(item_id)
         self.ends_at = int(ends_at)
         self.auction_label.setText(f"Item #{item_id}  ·  {self._money(amount)} VND")
         self._tick()
 
     def _room_deadline(self, fields):
+        """Start, update, or hide the separate 2-minute seller-away countdown banner."""
         self.room_closes_at = None
         self.room_timer.hide()
         if "closes_at_ms" in fields:
@@ -787,6 +903,7 @@ class App(QMainWindow):
             self.room_timer.show()
 
     def _tick(self):
+        """Redraw the active item clock and seller-away countdown every 250 ms."""
         if self.room_closes_at is not None:
             left = max(0, math.ceil(self.room_closes_at - time.monotonic()))
             self.room_timer.setText(
@@ -797,6 +914,7 @@ class App(QMainWindow):
             self.clock_label.setText(f"{seconds // 60:02d}:{seconds % 60:02d}")
 
     def create_item_dialog(self):
+        """Open the new-item form (owner only). Empty start time defaults to 0 (start now)."""
         if not self.room_id or self.owner_id != self.user_id:
             self._log("Only the room owner can create items.")
             return
@@ -813,11 +931,13 @@ class App(QMainWindow):
             self._send("ITEM_CREATE", fields, lambda f: self._log(f"Queued item #{f['item_id']}."))
 
     def delete_item(self):
+        """Ask for Yes/No confirmation, then send ITEM_DELETE for the selected waiting item."""
         item = self._selected(self.items_table, self.item_rows)
         if item and QMessageBox.question(self, "Delete", f"Delete item #{item['id']}?") == QMessageBox.Yes:
             self._send("ITEM_DELETE", {"item_id": item["id"]})
 
     def place_bid(self):
+        """Check the typed amount is whole VND digits, then send BID for the selected item."""
         item = self._selected(self.items_table, self.item_rows)
         amount = self.amount_edit.text().strip()
         if not amount.isascii() or not amount.isdecimal():
@@ -827,10 +947,12 @@ class App(QMainWindow):
             self._send("BID", {"item_id": item["id"], "amount": amount}, self._after_bid)
 
     def _after_bid(self, fields):
+        """Clear the amount box and confirm the accepted bid in Activity."""
         self.amount_edit.clear()
         self._log("Bid accepted.")
 
     def buy_now(self):
+        """Ask for Yes/No confirmation showing the Buy Now price, then send BUY_NOW."""
         item = self._selected(self.items_table, self.item_rows)
         if not item:
             return
@@ -839,6 +961,12 @@ class App(QMainWindow):
             self._send("BUY_NOW", {"item_id": item["id"]})
 
     def _handle_event(self, name, fields):
+        """Handle unsolicited EVT messages pushed by the server.
+
+        Handles session end, room closure, kick, member join/leave (including
+        seller-away timer), item start, new bid, 30s time warning, sold/unsold,
+        and queue updates, then refreshes the matching table on screen.
+        """
         if name == "SESSION_ENDED":
             self._close("Session ended")
             return
@@ -887,11 +1015,15 @@ class App(QMainWindow):
             self._log(f"Item #{item} · {fields['action'].lower()}")
         self.refresh_items()
 
+    # -- history & statistics ----------------------------------------------
+
     def refresh_history(self):
+        """Request past auction results using the selected filter (all/bid/won/sold)."""
         if self.logged_in:
             self._send("HISTORY", {"filter": self.filter_box.currentText()}, self._after_history)
 
     def _after_history(self, fields):
+        """Fill the history table: result, final price, seller/winner flags, bid count, highest bid."""
         rows = self._list_rows(fields, "history")
         self._fill(self.history_table, rows, lambda r: (
             r["item_id"], r["name"], r["status"],
@@ -901,15 +1033,18 @@ class App(QMainWindow):
             r["bid_count"], self._money(r["highest_bid"])))
 
     def refresh_stats(self):
+        """Request personal totals (rooms joined, bids, wins, sales, spent, earned)."""
         if self.logged_in:
             self._send("STATS", callback=self._after_stats)
 
     def _after_stats(self, fields):
+        """Show personal statistics numbers formatted with thousands separators."""
         for key, label in self.stat_labels.items():
             label.setText(self._money(fields[key]))
 
 
 def main():
+    """Parse command-line options (host, port, client binary, --connect), show the window, run Qt loop."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9000)

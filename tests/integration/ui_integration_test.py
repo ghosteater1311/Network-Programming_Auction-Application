@@ -1,4 +1,12 @@
-"""Test GUI framing and C machine mode over real TCP, without Qt."""
+"""Test the GUI helper (machine.py) and C client --machine mode over real TCP.
+
+Role:   Verifies the GUI-to-C text protocol without opening a Qt window:
+        1. test_chunks() checks split UTF-8 text and size validation in Python.
+        2. test_machine() sends quoted/escaped commands through the compiled C
+           client in --machine mode and checks decoded replies, Unicode values,
+           queue events, and that passwords never appear in output.
+Run:    python3 tests/integration/ui_integration_test.py <server> <client>
+"""
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +19,7 @@ from machine import Decoder, encode_command  # noqa: E402
 
 
 def test_chunks():
+    """Decoder must handle every possible split point and reject oversized/bad commands."""
     sample = ('RES 1 200\n  name=  Phòng A  \n\nCONNECTED\n'
               'EVT NEW_BID\n  amount=120000\n\nRES 3 409\n  msg=too_low\n\n').encode()
     expected = [("RES", 1, 200, {"name": "  Phòng A  "}),
@@ -29,6 +38,7 @@ def test_chunks():
 
 
 def test_machine(binary, port):
+    """Drive the compiled C client in --machine mode with quoted and escaped values."""
     account = {"username": "gui_test", "password": 'Pass "quotes" \\ 123'}
     name = ' Phòng "A" = \\n '
     description = "Line one\nLine two\t\\x41"

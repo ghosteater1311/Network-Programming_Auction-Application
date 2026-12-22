@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img">
+<title>GUI wireframe  /  Auction tab</title>
+<desc>The room deadline sits above the tabs. The item deadline belongs to the active auction.</desc>
+<rect x="0" y="0" width="1440" height="810" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1440" height="96" rx="0" fill="#07345d" stroke="none" stroke-width="2"/>
+<rect x="0" y="96" width="1440" height="6" rx="0" fill="#b02a43" stroke="none" stroke-width="2"/>
+<text x="48" y="64" font-family="Arial" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="start">GUI wireframe  /  Auction tab</text>
+<text x="50" y="155" font-family="Arial" font-size="29" font-weight="normal" fill="#456077" text-anchor="start">The room deadline sits above the tabs. The item deadline belongs to the active auction.</text>
+<rect x="48" y="185" width="941" height="493" rx="11" fill="#edf4fb" stroke="#b7cbda" stroke-width="2"/>
+<text x="69" y="228" font-family="Arial" font-size="24" font-weight="bold" fill="#07345d" text-anchor="start">Auction room</text>
+<rect x="245" y="198" width="154" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="322" y="226" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Host</text>
+<rect x="410" y="198" width="101" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="460.5" y="226" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Port</text>
+<rect x="522" y="198" width="132" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="588" y="226" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Connect</text>
+<rect x="665" y="198" width="160" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="745" y="226" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Disconnect</text>
+<text x="907" y="226" font-family="Arial" font-size="22" font-weight="bold" fill="#456077" text-anchor="middle">Status</text>
+<rect x="65" y="252" width="906" height="41" rx="4" fill="#fff0d9" stroke="none" stroke-width="2"/>
+<text x="78" y="280" font-family="Arial" font-size="22" font-weight="bold" fill="#824100" text-anchor="start">Seller away   /   Room countdown</text>
+<rect x="65" y="305" width="140" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="135" y="333" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Lobby</text>
+<rect x="207" y="305" width="142" height="42" rx="6" fill="#07345d" stroke="#b7cbda" stroke-width="2"/>
+<text x="278" y="333" font-family="Arial" font-size="21" font-weight="bold" fill="#ffffff" text-anchor="middle">Auction</text>
+<rect x="351" y="305" width="140" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="421" y="333" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">History</text>
+<rect x="64" y="347" width="907" height="244" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="80" y="382" font-family="Arial" font-size="24" font-weight="bold" fill="#07345d" text-anchor="start">Active item and current price</text>
+<text x="881" y="382" font-family="Arial" font-size="24" font-weight="bold" fill="#006c66" text-anchor="middle">Item clock</text>
+<rect x="80" y="396" width="164" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="162" y="424" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Refresh items</text>
+<rect x="254" y="396" width="129" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="318.5" y="424" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">New item</text>
+<rect x="393" y="396" width="139" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="462.5" y="424" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Delete item</text>
+<rect x="542" y="396" width="107" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="595.5" y="424" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Search</text>
+<text x="734" y="423" font-family="Arial" font-size="22" font-weight="bold" fill="#456077" text-anchor="middle">Role</text>
+<rect x="809" y="396" width="146" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="882" y="424" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Filter</text>
+<rect x="80" y="449" width="875" height="69" rx="5" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="518" y="476" font-family="Arial" font-size="22" font-weight="bold" fill="#07345d" text-anchor="middle">Item list   /   ID, name, status, prices, duration and seller</text>
+<line x1="93" y1="487" x2="939" y2="487" stroke="#b7cbda" stroke-width="2"/>
+<line x1="93" y1="502" x2="939" y2="502" stroke="#b7cbda" stroke-width="2"/>
+<rect x="80" y="534" width="199" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="179.5" y="562" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Amount (VND)</text>
+<rect x="289" y="534" width="107" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="342.5" y="562" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Bid</text>
+<rect x="406" y="534" width="134" height="42" rx="6" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="473" y="562" font-family="Arial" font-size="21" font-weight="bold" fill="#163650" text-anchor="middle">Buy Now</text>
+<text x="745" y="562" font-family="Arial" font-size="21" font-weight="normal" fill="#456077" text-anchor="middle">Minimum bid rule</text>
+<rect x="65" y="604" width="906" height="59" rx="5" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="80" y="642" font-family="Arial" font-size="23" font-weight="bold" fill="#07345d" text-anchor="start">Activity   /   Results, updates and errors</text>
+<text x="1061" y="222" font-family="Arial" font-size="25" font-weight="bold" fill="#07345d" text-anchor="start">Connection</text>
+<text x="1061" y="254" font-family="Arial" font-size="22" font-weight="normal" fill="#456077" text-anchor="start">Always visible</text>
+<line x1="992" y1="228" x2="1042" y2="228" stroke="#b7cbda" stroke-width="3"/>
+<ellipse cx="1042" cy="228" rx="5" ry="5" fill="#006c66" stroke="#006c66" stroke-width="2"/>
+<text x="1061" y="325" font-family="Arial" font-size="25" font-weight="bold" fill="#07345d" text-anchor="start">Room timer</text>
+<text x="1061" y="357" font-family="Arial" font-size="22" font-weight="normal" fill="#456077" text-anchor="start">Only while seller is away</text>
+<line x1="992" y1="272" x2="1042" y2="331" stroke="#b7cbda" stroke-width="3"/>
+<ellipse cx="1042" cy="331" rx="5" ry="5" fill="#006c66" stroke="#006c66" stroke-width="2"/>
+<text x="1061" y="428" font-family="Arial" font-size="25" font-weight="bold" fill="#07345d" text-anchor="start">Seller actions</text>
+<text x="1061" y="460" font-family="Arial" font-size="22" font-weight="normal" fill="#456077" text-anchor="start">Manage waiting items</text>
+<line x1="992" y1="415" x2="1042" y2="434" stroke="#b7cbda" stroke-width="3"/>
+<ellipse cx="1042" cy="434" rx="5" ry="5" fill="#006c66" stroke="#006c66" stroke-width="2"/>
+<text x="1061" y="531" font-family="Arial" font-size="25" font-weight="bold" fill="#07345d" text-anchor="start">Buyer actions</text>
+<text x="1061" y="563" font-family="Arial" font-size="22" font-weight="normal" fill="#456077" text-anchor="start">Select the active item</text>
+<line x1="992" y1="555" x2="1042" y2="537" stroke="#b7cbda" stroke-width="3"/>
+<ellipse cx="1042" cy="537" rx="5" ry="5" fill="#006c66" stroke="#006c66" stroke-width="2"/>
+<text x="1061" y="634" font-family="Arial" font-size="25" font-weight="bold" fill="#07345d" text-anchor="start">Feedback</text>
+<text x="1061" y="666" font-family="Arial" font-size="22" font-weight="normal" fill="#456077" text-anchor="start">Read-only activity log</text>
+<line x1="992" y1="640" x2="1042" y2="640" stroke="#b7cbda" stroke-width="3"/>
+<ellipse cx="1042" cy="640" rx="5" ry="5" fill="#006c66" stroke="#006c66" stroke-width="2"/>
+<rect x="48" y="701" width="1344" height="77" rx="8" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<rect x="48" y="701" width="7" height="77" rx="0" fill="#15569d" stroke="none" stroke-width="2"/>
+<text x="77" y="749" font-family="Arial" font-size="27" font-weight="bold" fill="#07345d" text-anchor="start">Changing the selected row updates the buttons. Buy Now and Delete item need confirmation.</text>
+</svg>

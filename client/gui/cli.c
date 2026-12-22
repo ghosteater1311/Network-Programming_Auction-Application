@@ -1,8 +1,21 @@
+/* =========================================================================
+ * cli.c — Text command parser for the C client (terminal and GUI modes)
+ *
+ * Role:   Reads one text command line and converts it into a structured
+ *         message that client.c can pack and send over TCP.
+ *         Note: this file lives in client/gui/, but it is C code compiled
+ *         into the main C client for BOTH terminal mode and GUI mode.
+ * Input:  One text line (from the user keyboard or from the Python GUI pipe).
+ * Output: Either a filled command message, a local action code (help, time,
+ *         quit), or an error message printed to standard error.
+ * ========================================================================= */
+
 #include "../../common/common.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
+/* Table of all 19 supported commands and their expected arguments. */
 static const struct {
     const char *name, *arguments;
 } commands[] = {
@@ -19,12 +32,14 @@ static const struct {
     {CMD_HISTORY, "[filter=all|bid|won|sold]"}, {CMD_STATS, ""}
 };
 
+/* Skip leading spaces and tabs. Input: text pointer. Output: first non-space. */
 static char *skip_space(char *s)
 {
     while(*s == ' ' || *s == '\t') ++s;
     return s;
 }
 
+/* Print the list of supported commands and short demo rules for terminal users. */
 static void help(void)
 {
     puts("Enter one command per line. Put values with spaces in double quotes.");
@@ -38,7 +53,10 @@ static void help(void)
     puts("ITEM_CREATE scheduled_start defaults to 0 (start now).");
 }
 
-/* Decode a single terminal value in place; leave the cursor at the next key. */
+/* Read one value from a command line (in place, no extra memory).
+ * Supports spaces inside double quotes and escapes \n, \\, and \".
+ * Input:  start of value text.
+ * Output: decoded value text (and moves cursor to next field), or NULL on bad syntax. */
 static char *read_value(char *p, char **next)
 {
     int quoted = *p == '"';
@@ -63,7 +81,14 @@ static char *read_value(char *p, char **next)
     return value;
 }
 
-/* 1 = send, 0 = handled locally, -1 = quit, 2 = show the clock. */
+/* Parse one full command line into a message.
+ * Logic:
+ *   1. Read the command word (case-insensitive) and handle local commands.
+ *   2. Reject unknown commands.
+ *   3. Read each key=value pair, reject duplicates or invalid fields.
+ *   4. For creating an item, default start time to 0 (start right away).
+ * Input:  one text line (edited in place).
+ * Output: 1 = ready to send, 0 = handled locally or error, -1 = quit, 2 = show clock. */
 int cli_command(char *line, msg_t *m)
 {
     char *name = skip_space(line);

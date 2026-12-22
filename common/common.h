@@ -1,7 +1,19 @@
 #ifndef COMMON_H
 #define COMMON_H
 
-/* Shared by client and server*/
+/* =========================================================================
+ * common.h — Shared message protocol rules for both client and server
+ *
+ * Role:   Defines limits, reply codes, command/event names, data structures,
+ *         and function declarations shared by the C client and the C server.
+ * Input:  Included by client/server source files (no runtime input).
+ * Output: Shared definitions only. Real work lives in common/common.c.
+ *
+ * Data flow:
+ *   TCP frame = 4-byte big-endian length + UTF-8 text payload
+ *   Payload   = header line ("CMD seq", "RES seq code", or "EVT name")
+ *               followed by zero or more "key=value" lines.
+ * ========================================================================= */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -58,7 +70,11 @@
 #define EVT_KICKED        "KICKED"
 #define EVT_SESSION_ENDED "SESSION_ENDED"
 
-/* ---------------------------------------------------------- field names */
+/* ---------------------------------------------------------- field names --
+ * Common keys used inside messages. Note: some constants below are earlier
+ * names kept in this header (0 references in current code). Newer code
+ * also uses string keys directly, such as "is_private", "duration_sec",
+ * "scheduled_start", "rooms_joined", "total_spent", and "total_earned". */
 #define F_USERNAME    "username"
 #define F_PASSWORD    "password"
 #define F_TOKEN       "token"
@@ -203,7 +219,7 @@ typedef struct { const char *k, *v; } field_view_t;
 
 typedef struct {
     msg_kind_t kind;
-    char     name[MAX_NAME];   /* command (REQ) or event name (EVT); empty for RES */
+    char     name[MAX_NAME];   /* command (CMD) or event name (EVT); empty for RES */
     uint32_t seq;                  /* REQ and RES */
     int      has_seq;              /* set as soon as a valid seq was read, even if the
                                       rest of the message turns out to be malformed */

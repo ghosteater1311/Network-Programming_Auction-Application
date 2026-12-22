@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img">
+<title>How the GUI connects to the server</title>
+<desc>Each connected window has its own C process. Only the C process opens a TCP connection.</desc>
+<rect x="0" y="0" width="1440" height="810" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1440" height="96" rx="0" fill="#07345d" stroke="none" stroke-width="2"/>
+<rect x="0" y="96" width="1440" height="6" rx="0" fill="#b02a43" stroke="none" stroke-width="2"/>
+<text x="48" y="64" font-family="Arial" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="start">How the GUI connects to the server</text>
+<text x="50" y="155" font-family="Arial" font-size="29" font-weight="normal" fill="#456077" text-anchor="start">Each connected window has its own C process. Only the C process opens a TCP connection.</text>
+<rect x="48" y="203" width="330" height="454" rx="12" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="213" y="253" font-family="Arial" font-size="32" font-weight="bold" fill="#07345d" text-anchor="middle">Python GUI</text>
+<rect x="66" y="278" width="294" height="165" rx="12" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="213" y="315" font-family="Arial" font-size="26" font-weight="bold" fill="#006c66" text-anchor="middle">Qt window</text>
+<text x="213" y="351" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Forms and buttons</text>
+<text x="213" y="386" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Room and item state</text>
+<text x="213" y="421" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Pending actions</text>
+<rect x="66" y="461" width="294" height="171" rx="12" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="213" y="499" font-family="Arial" font-size="26" font-weight="bold" fill="#006c66" text-anchor="middle">QProcess</text>
+<text x="213" y="535" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Start the C client</text>
+<text x="213" y="570" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Write commands</text>
+<text x="213" y="605" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Read updates</text>
+<rect x="576" y="203" width="350" height="454" rx="14" fill="#ffffff" stroke="#b7cbda" stroke-width="2"/>
+<text x="751" y="253" font-family="Arial" font-size="32" font-weight="bold" fill="#07345d" text-anchor="middle">C client process</text>
+<rect x="598" y="278" width="306" height="95" rx="10" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="751" y="315" font-family="Arial" font-size="26" font-weight="bold" fill="#15569d" text-anchor="middle">Command parser</text>
+<text x="751" y="349" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Read key=value pairs</text>
+<rect x="598" y="389" width="306" height="120" rx="10" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="751" y="426" font-family="Arial" font-size="26" font-weight="bold" fill="#15569d" text-anchor="middle">Session loop</text>
+<text x="751" y="461" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">poll(), PING, request ID</text>
+<text x="751" y="491" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Send and receive bytes</text>
+<rect x="598" y="525" width="306" height="107" rx="10" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="751" y="566" font-family="Arial" font-size="26" font-weight="bold" fill="#15569d" text-anchor="middle">Shared protocol</text>
+<text x="751" y="601" font-family="Arial" font-size="23" font-weight="normal" fill="#163650" text-anchor="middle">Build and read frames</text>
+<text x="477" y="285" font-family="Arial" font-size="24" font-weight="bold" fill="#456077" text-anchor="middle">Local pipes</text>
+<text x="477" y="366" font-family="Arial" font-size="23" font-weight="bold" fill="#15569d" text-anchor="middle">Commands</text>
+<line x1="380" y1="382" x2="565" y2="382" stroke="#15569d" stroke-width="4"/>
+<polygon points="574,382 557,373 557,391" fill="#15569d"/>
+<text x="477" y="481" font-family="Arial" font-size="23" font-weight="bold" fill="#006c66" text-anchor="middle">Replies / events</text>
+<line x1="574" y1="497" x2="389" y2="497" stroke="#006c66" stroke-width="4"/>
+<polygon points="380,497 397,488 397,506" fill="#006c66"/>
+<text x="477" y="582" font-family="Arial" font-size="23" font-weight="bold" fill="#006c66" text-anchor="middle">Error details</text>
+<line x1="574" y1="598" x2="389" y2="598" stroke="#006c66" stroke-width="4"/>
+<polygon points="380,598 397,589 397,607" fill="#006c66"/>
+<rect x="1120" y="282" width="272" height="303" rx="12" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="1256" y="324" font-family="Arial" font-size="30" font-weight="bold" fill="#07345d" text-anchor="middle">Linux server</text>
+<text x="1256" y="367" font-family="Arial" font-size="25" font-weight="normal" fill="#163650" text-anchor="middle">Check access</text>
+<text x="1256" y="404" font-family="Arial" font-size="25" font-weight="normal" fill="#163650" text-anchor="middle">Apply bid rules</text>
+<text x="1256" y="441" font-family="Arial" font-size="25" font-weight="normal" fill="#163650" text-anchor="middle">Set deadlines</text>
+<text x="1256" y="478" font-family="Arial" font-size="25" font-weight="normal" fill="#163650" text-anchor="middle">Save results</text>
+<text x="1256" y="515" font-family="Arial" font-size="25" font-weight="normal" fill="#163650" text-anchor="middle">Send events</text>
+<text x="1023" y="285" font-family="Arial" font-size="24" font-weight="bold" fill="#456077" text-anchor="middle">TCP</text>
+<text x="1023" y="366" font-family="Arial" font-size="24" font-weight="bold" fill="#15569d" text-anchor="middle">Command</text>
+<line x1="928" y1="382" x2="1109" y2="382" stroke="#15569d" stroke-width="4"/>
+<polygon points="1118,382 1101,373 1101,391" fill="#15569d"/>
+<text x="1023" y="481" font-family="Arial" font-size="24" font-weight="bold" fill="#006c66" text-anchor="middle">RES or EVT</text>
+<line x1="1118" y1="497" x2="937" y2="497" stroke="#006c66" stroke-width="4"/>
+<polygon points="928,497 945,506 945,488" fill="#006c66"/>
+<rect x="48" y="701" width="1344" height="77" rx="8" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<rect x="48" y="701" width="7" height="77" rx="0" fill="#15569d" stroke="none" stroke-width="2"/>
+<text x="77" y="749" font-family="Arial" font-size="27" font-weight="bold" fill="#07345d" text-anchor="start">Qt starts the C client in the background. The window shows Connected after the server answers PING.</text>
+</svg>

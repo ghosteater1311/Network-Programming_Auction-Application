@@ -1,0 +1,703 @@
+% Build from the repository root with latexmk -pdf -cd docs/client.tex
+% The PDF in client-diagrams contains the 14 original vector figures.
+% After changing their SVG sources, run .venv/bin/python docs/client-diagrams/render.py
+\documentclass[a4paper,11pt]{article}
+% Use the default LaTeX text, math and typewriter fonts.
+\usepackage{microtype}
+\usepackage[left=26mm,right=21mm,top=24mm,bottom=23mm,headheight=16pt,headsep=7mm,footskip=11mm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,tabularx,booktabs,caption,fancyhdr,enumitem,titlesec}
+\usepackage{hyperref,bookmark}
+\definecolor{navy}{HTML}{153951}
+\definecolor{light}{HTML}{E9EFF3}
+\definecolor{ink}{HTML}{1B2730}
+\definecolor{quiet}{HTML}{4F6270}
+\definecolor{link}{HTML}{095A68}
+\hypersetup{colorlinks=true,linkcolor=link,urlcolor=link,pdftitle={Client and application protocol},pdfsubject={Personal study notes for the Online Auction System},bookmarksnumbered=true,bookmarksdepth=3}
+\setcounter{tocdepth}{3}
+\setcounter{secnumdepth}{3}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\setlength{\tabcolsep}{5pt}
+\linespread{1.08}
+\setlist{nosep,leftmargin=1.6em,topsep=4pt,itemsep=3pt}
+\setlength{\emergencystretch}{1.5em}
+\raggedbottom
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection\quad #1}{}}
+\fancyhead[L]{\small\color{quiet}Client and application protocol}
+\fancyhead[R]{\small\color{quiet}\nouppercase{\leftmark}}
+\fancyfoot[L]{\small\color{quiet}\hyperlink{contents}{Contents}\quad$\vert$\quad\hyperlink{indexfig}{Figures}\quad$\vert$\quad\hyperlink{indextab}{Tables}}
+\fancyfoot[R]{\small\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\titleformat{\section}{\bfseries\color{navy}\Large}{\thesection}{.7em}{}
+\titleformat{\subsection}{\bfseries\color{navy}\large}{\thesubsection}{.7em}{}
+\titleformat{\subsubsection}{\bfseries\color{navy}\normalsize}{\thesubsubsection}{.7em}{}
+\titlespacing*{\section}{0pt}{0pt}{9pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+\captionsetup{font=small,labelfont=bf,labelsep=quad,skip=5pt}
+\captionsetup[table]{position=above,singlelinecheck=false,justification=raggedright}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\id}[1]{{\small\mdseries\ttfamily\detokenize{#1}}}
+\newcommand{\hd}[1]{\textbf{\color{navy}#1}}
+\newcommand{\rowhead}{\toprule\rowcolor{light}}
+\newcommand{\see}[1]{\hyperref[#1]{Section~\ref*{#1}}}
+\newcommand{\tabref}[1]{\hyperref[#1]{Table~\ref*{#1}}}
+\newcommand{\figref}[1]{\hyperref[#1]{Figure~\ref*{#1}}}
+\newcommand{\appref}[1]{\hyperref[#1]{Appendix~\ref*{#1}}}
+\newenvironment{spec}[2]{\par\smallskip\noindent\begin{minipage}{\linewidth}
+\captionsetup{type=table}\caption{#2}\label{#1}\small
+\renewcommand{\arraystretch}{1.21}}{\end{minipage}\par\smallskip}
+\IfFileExists{client-diagrams/diagrams.pdf}{\def\diagrams{client-diagrams/diagrams.pdf}}{\def\diagrams{docs/client-diagrams/diagrams.pdf}}
+% Hide presentation titles and footers. The report supplies its own captions.
+\newcommand{\diagram}[3]{\par\smallskip\begin{minipage}{\linewidth}\captionsetup{type=figure}\centering
+\includegraphics[page=#1,trim=0 56bp 0 85bp,clip,width=\linewidth]{\diagrams}
+\caption{#3}\label{#2}\end{minipage}\par\smallskip}
+\begin{document}
+\color{ink}
+\hypertarget{contents}{}\pdfbookmark[0]{Contents}{contents-bookmark}
+\markboth{Contents}{}
+\begingroup\linespread{1.00}\small\setlength{\parskip}{0pt}\tableofcontents\endgroup
+\clearpage
+\hypertarget{indexfig}{}\pdfbookmark[0]{List of figures}{figures-bookmark}
+\begingroup\small\setlength{\parskip}{0pt}\linespread{1.01}\selectfont
+\listoffigures
+\vspace{5mm}
+\hypertarget{indextab}{}\pdfbookmark[0]{List of tables}{tables-bookmark}
+\listoftables\endgroup
+\markboth{Figures and tables}{}
+
+\clearpage
+\section{My task}\label{intro}
+\subsection{What is my part of the project?}
+My part is the client side and the full application protocol. For the demo, I do everything in the Qt graphical user interface (GUI). When I click \textbf{Connect}, Qt starts the C client for me. The C client opens the TCP connection to the server.
+
+When I place a bid, how does the new price reach everyone in the room? Why can I see it before the GUI confirms my bid? The server sends the price to the room and a separate reply to me. Both messages use the same connection. I need to explain how the client tells them apart.
+
+\subsection{How to use these notes}
+\begin{spec}{tab:map}{Where to find each part of my work}
+\begin{tabularx}{\linewidth}{P{63mm}Y}
+\rowhead\hd{Question}&\hd{Where to look}\\
+What can a seller or buyer do? & \see{roles} and \tabref{tab:controls}.\\
+How does a live update reach the GUI? & \see{interactions} and \figref{fig:sequence}.\\
+What if I lose the connection? & \see{session} and \see{recovery}.\\
+What happens when I click a button? & \see{screens} and \tabref{tab:guiops}.\\
+How does a command become bytes? & \see{encoding} and \tabref{tab:writer}.\\
+How does the client read TCP data? & \see{stream} and \see{parse}.\\
+Where can I check a field or status code? & \appref{catalogue} lists the messages and codes.\\
+How can I review my work? & \appref{allocation} lists my tasks, estimated points and review questions.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\subsection{Terms I use in these notes}
+\textbf{TCP} carries bytes in order between the client and the server. We group the bytes for one message into a \textbf{frame}. The first four bytes tell us how much text follows. That text is the \textbf{payload}. A \textbf{parser} checks the text and reads its fields.
+
+A \textbf{session} links my account to the connection after I log in. A \textbf{request ID} tells the client which command a reply belongs to. An \textbf{event} is an update the server can send at any time. A \textbf{heartbeat} checks if the connection still works.
+
+\subsection{Where to check the details}
+I use \tabref{tab:sources} to find the code for each part. The screen drawings follow \id{client/gui/ui.py}. I check the old design in \id{slide-1.pdf} and the points in \id{allocation.png}.
+
+\clearpage
+\section{How the auction works}\label{overview}
+\subsection{Who is the seller?}\label{roles}
+I can register or log in after I connect. Once I log in, I can browse rooms, search for items and check my history. My role depends on the room. If I create a room, I enter it right away as the seller. If I join someone else's room, I am a buyer.
+
+\diagram{1}{fig:roles}{Use cases for guests, signed-in users, sellers and buyers}
+
+I can be in only one room at a time. Only the seller in that room can add items to the queue. The server runs one auction at a time in each room. If I join during an auction, the reply includes the current price and the time the auction ends.
+
+\subsection{What happens if the seller leaves?}
+The item and the room have separate timers. The item timer decides when bidding ends. If the seller leaves, a second timer gives the seller 120 seconds to rejoin the same room. Buyers can still join, bid and use Buy Now during those two minutes.
+
+A bid must raise the price by at least 10,000 VND. If a valid bid stays below the Buy Now price and less than 30 seconds remain, the server resets the item timer to 30 seconds. The room timer keeps counting down.
+
+Buy Now ends the current auction at once. The buyer wins at the Buy Now price. A valid bid that reaches or passes that price has the same result. If the item timer ends first, the highest valid bid wins. With no bids, the item stays unsold. The next item can start when it is ready.
+
+If the seller rejoins the same room in time, the room stays open. Otherwise, the server closes the room and cancels the active and waiting items. They have no winner. Finished sales stay in History, and accepted bids still count in each buyer's statistics.
+
+\clearpage
+\subsection{What the client needs}\label{constraints}
+I run the GUI on Linux or macOS with Python, PySide6 and a compiled C client. The GUI needs the path to that program, the server address and the port. The server runs separately on Linux. Both sides use the same application protocol.
+
+The server sets the price and deadline. The GUI uses the latest time from the server and its own clock to show how much time is left. A network delay can make the clock on screen run behind. The server checks the deadline when it receives the bid.
+
+\begin{spec}{tab:risks}{What can go wrong and how the client handles it}
+\begin{tabularx}{\linewidth}{P{40mm}Y Y}
+\rowhead\hd{Situation}&\hd{Risk}&\hd{What the client or user can do}\\
+TCP delivers a stream & One read can end in the middle of a message. & Keep bytes until a full frame is available.\\\midrule
+An event arrives first & The GUI could treat a room update as the answer to a bid. & Match replies by request ID. Handle events on a separate path.\\\midrule
+Connection lost during a purchase & The sale may have finished before the connection failed. & Clear pending actions. After login, check history before trying again.\\\midrule
+Seller leaves & A buyer may mix up the two timers. & Show the item clock and a separate notice with the time left for the seller to return.\\\midrule
+Long lists & One reply may leave out some results. & Show the rows the server returns. Use filters when available. There is no next page yet.\\\midrule
+Plain TCP & Account details and bids travel without encryption. & Use test accounts on a trusted network. A public service would need transport encryption.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\subsection{What does the client keep after login?}
+The server links my account to the TCP connection and returns a token when I log in. I can send more commands on this connection without sending the token again. For actions that only the seller can take, the server checks my account against the room owner ID.
+
+The GUI keeps my room, selected item and pending actions in memory. The server saves accounts, visits, items, bids and deadlines in SQLite. If I lose the connection, I need to log in and join the room again to get the latest data.
+
+\clearpage
+\section{System architecture}\label{architecture}
+\subsection{How does the GUI talk to the server?}
+Qt starts the C client as a separate process through \id{QProcess}. Each connected window has its own C process and its own TCP connection. I do not need to start the C client myself.
+
+\diagram{2}{fig:components}{How the GUI, background C client and auction server communicate}
+
+The two links in \figref{fig:components} work differently. On my computer, Qt sends commands to the C client through one pipe (\id{stdin}) and reads replies and events through another (\id{stdout}). The C client sends and receives frames over TCP. It handles the network connection while Qt updates the window.
+
+\subsection{Which file handles each step?}
+\begin{spec}{tab:sources}{Main source files for the client and protocol}
+\begin{tabularx}{\linewidth}{P{60mm}Y}
+\rowhead\hd{Source file}&\hd{Responsibility}\\
+\id{client/client.c} & Connect to the server, read from the socket, track replies and check the connection.\\
+\id{client/gui/cli.c} & Read a command from the GUI and store its name and fields in a C message.\\
+\id{client/gui/ui.py} & Manage the window, account state, actions, lists and timers.\\
+\id{client/gui/machine.py} & Turn form values into commands and read complete replies and events from C.\\
+\id{common/common.h} and \id{common/common.c} & Define the message format and provide the shared reader and writer.\\
+\id{server/src/dispatch.c} and \id{server/src/modules.c} & Check access, call the server functions and send replies and events.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\clearpage
+\subsection{Connecting, logging in and joining a room}\label{session}
+The GUI can connect at startup or when I click \textbf{Connect}. Once the C client starts, Qt sends a \id{PING} through it. I see \textbf{Connected} only after the server replies with success. I can then register or log in.
+
+\diagram{3}{fig:state}{Session states and the effects of logout, room closure and disconnection}
+
+When I create or join a room, the server returns the owner ID. If it matches my user ID, the GUI shows my role as seller. Otherwise, I am a buyer. I keep my role when I open History. My role can change when I enter another room.
+
+\subsubsection{Leaving a room}
+If I leave the room or receive \id{KICKED} or \id{ROOM_CLOSED}, I return to the Lobby and stay signed in. The GUI clears the room, selected item, bid amount and timers. If I log out, it also clears my account from the window. I can log in again on the same connection.
+
+\subsubsection{What if I lose the connection?}\label{recovery}
+Qt clears my account, room and pending actions. I click \textbf{Connect} to start a new C process and log in again. If I am the seller, I also have to rejoin the same room within two minutes. Logging in alone leaves the timer running.
+
+\begin{spec}{tab:times}{Connection and display timers}
+\begin{tabularx}{\linewidth}{P{53mm}P{24mm}Y}
+\rowhead\hd{Check}&\hd{Time}&\hd{Effect}\\
+Automatic heartbeat & 20 s & The C client sends a new \id{PING}.\\
+Heartbeat reply & 10 s & End the connection if there is no reply.\\
+First action in the GUI queue & 15 s & Stop the C process and clear the queue if the reply takes too long.\\
+GUI clock update & 250 ms & Refresh the time shown on screen.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\clearpage
+\subsection{Why can the price change before I get a reply?}\label{interactions}
+When I bid, the server sends me a reply to say whether it accepted my bid. If the price changes, it also sends an event to everyone in the room, including me. The event can reach my screen first.
+
+\diagram{14}{fig:sequence}{Sequence of messages for a bid below the Buy Now price}
+
+For a valid bid below the Buy Now price, the server saves the bid and calls the function that sends the price update. Only after that function returns does the server send my reply. This is why I can see the new price before the GUI confirms my bid.
+
+If the server rejects my bid, only I get the reason. My bid causes no price change. If I use Buy Now and the purchase succeeds, the server sends \id{ITEM_SOLD}. It may also send \id{ITEM_STARTED} for the next item before I get my reply.
+
+\subsubsection{Keeping replies in order}
+The C client sends one user command at a time. It gives each command a request ID and waits for a reply with the same number. A heartbeat can run while I wait because it has its own number. If a reply matches neither request, the C client closes the connection.
+
+Qt keeps my actions in the order it sends them to C. The C client handles its own heartbeat replies, so Qt may see a gap between two request numbers. A reply completes the first action in the queue. An event updates the screen and leaves the queue unchanged.
+
+\clearpage
+\section{Detailed design}\label{detail}
+\subsection{What stays on screen when I change tabs?}\label{navigation}
+I use three tabs in one window. The connection settings and status stay at the top. If the seller leaves, a notice below them shows how long the seller has to return. I can still follow live updates in Activity at the bottom, even when I open History.
+
+\diagram{6}{fig:nav}{Navigation and shared controls in the main window}
+
+\subsubsection{How the GUI shows data and checks input}
+When I click Refresh, the GUI asks for the latest data in the current view. I stay in the same room and keep the same session.
+
+\begin{spec}{tab:standards}{Display and input rules for all screens}
+\begin{tabularx}{\linewidth}{P{37mm}P{44mm}Y}
+\rowhead\hd{Data or control}&\hd{Format}&\hd{Rule}\\
+Prices and bids & Whole VND & Show groups of three digits. Accept only digits in the bid field.\\\midrule
+Time left & Minutes and seconds & Show the item clock inside Auction. Show the room clock above the tabs.\\\midrule
+Scheduled start & Unix time in seconds & Zero makes an item ready as soon as its turn comes.\\\midrule
+Table rows & Read-only, single row & Keep the same selection by ID when possible after a refresh.\\\midrule
+Password fields & Hidden text & Mask input. Keep passwords and login tokens out of the GUI Activity panel.\\\midrule
+Error or result & Text in Activity & Include the action and reason for a failed request. Keep the last 2,000 text blocks.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\clearpage
+\subsection{What I can do in each tab}\label{screens}
+\subsubsection{Lobby and History}
+I use the Lobby to manage my account and rooms. In History, I can check my results and totals. I still get live updates in both tabs.
+
+Figures~\ref{fig:lobby} and~\ref{fig:auction} are wireframes based on \id{ui.py}. They show the main controls with shorter labels and simpler spacing. The size and position of a button can change in the drawing. The Lobby has one row of room buttons in the app and two in the drawing.
+
+\diagram{7}{fig:lobby}{Lobby and History wireframes based on the Qt code}
+
+\begin{spec}{tab:lobby}{Lobby and History controls}
+\begin{tabularx}{\linewidth}{P{36mm}P{49mm}Y}
+\rowhead\hd{Control}&\hd{What I do}&\hd{What happens}\\
+Connect & Enter the host and port. & Qt starts the C client and checks the connection with \id{PING}.\\\midrule
+Account buttons & Register, log in, change password or log out. & Show the current account. Login loads the room list.\\\midrule
+Rooms & Refresh or select a row. & Load room details and show the owner and member count.\\\midrule
+Create room or Join selected & Enter a name or select a room. Supply a password if needed. & Enter the room and open Auction after a successful reply.\\\midrule
+Leave room or Kick user & Leave the room, or enter a user ID if I am the owner. & The user returns to the Lobby. Other members get an update.\\\midrule
+History filter & Select all, bid, won or sold. & Load the matching results for the current account.\\\midrule
+Refresh statistics & Get my latest totals. & See rooms joined, bids, wins, sales, money spent and money earned.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+If History is open when an auction ends, the GUI updates my results and statistics. I can check the account and room messages in \see{account} and the result fields in \tabref{tab:rows}.
+
+\clearpage
+\subsubsection{Auction and item actions}\label{auction-screen}
+The top of the Auction tab always shows the active item and its price. The buttons depend on the row I select. If I select a waiting or finished item, I still see the live price above the list, but I cannot bid on that row.
+
+\diagram{8}{fig:auction}{Auction wireframe showing the two timers}
+
+\begin{spec}{tab:auction}{Auction controls and expected results}
+\begin{tabularx}{\linewidth}{P{34mm}P{50mm}Y}
+\rowhead\hd{Control}&\hd{What I do}&\hd{What happens}\\
+Show and Refresh items & Select a time group or reload the list. & Request the room's items. Update the item table and clock.\\\midrule
+New item & Enter a name, prices, duration and start time. & Ask the server to add a pending item. Wait for the queue update.\\\midrule
+Delete item & Select a pending item and confirm. & Ask the server to remove it. Update the list after the event.\\\midrule
+Search & Enter text, a time range or a status. & Show visible matches in a separate results window.\\\midrule
+Bid & Select the active item and enter a whole amount. & Send the amount and item ID. Use the server's event for the price.\\\midrule
+Buy Now & Select the active item and confirm the displayed price. & Send the item ID. The server reads the price and announces the winner.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+The GUI checks my role and the selected item before it enables a button. For a bid, it also checks that I entered only digits. The server checks the price and deadline. I can find the request fields and filters in \see{items}.
+
+\clearpage
+\subsubsection{When can I use each button?}\label{controls}
+When the connection, account, room or selected row changes, \id{App._controls()} checks my role and the item status. It turns off buttons I cannot use. The server checks every request again.
+
+\begin{spec}{tab:controls}{Available actions by account, room and item state}
+\begin{tabularx}{\linewidth}{P{44mm}Y Y}
+\rowhead\hd{State or condition}&\hd{Available actions}&\hd{What changes on screen}\\
+Offline & Set host and port. Connect. & Clear the account and room.\\\midrule
+Connected, signed out & Register or log in. & Lobby is visible. Auction and History are locked.\\\midrule
+Signed in, outside a room & Browse, create or join rooms. Search, view history or change password. & Show account name and rooms. Enable Auction and History.\\\midrule
+Seller in the room & Add items, remove a member and delete a selected pending item. & Show seller role. Disable Bid and Buy Now.\\\midrule
+Buyer in the room & Bid or use Buy Now on the selected active item. & Disable seller controls. Disable buying for any other row.\\\midrule
+Seller away & Buyers can still bid and buy. The seller can rejoin the same room. & Show a separate room timer. Keep the auction clock running.\\\midrule
+Removed or room closed & Stay signed in. Choose another room. & Clear the item list, amount, role and both timers. Return to Lobby.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\subsubsection{What happens if I cancel or make a mistake?}
+The GUI opens a form for account details, room passwords, item details and search. If I click Cancel, it closes the form without sending a request. If I choose Delete item or Buy Now, the GUI asks me to confirm first.
+
+If I enter a bid in the wrong format, the GUI stops it before it reaches C. If the server rejects my bid, I see the command, status code and reason in Activity. The price stays the same until the server sends an update. I can check the error in \see{status}.
+
+A reply can arrive after I leave a room. Before updating the screen, the GUI checks that the room ID in an event or item list matches my current room. This keeps old items out of the new list.
+
+\clearpage
+\subsection{How Qt runs the C client}\label{classes}
+The main window is a Python class called \id{App}. It extends \id{QMainWindow} and keeps the controls and their data together. Qt uses \id{QProcess} to start and watch the C client. The Python \id{Decoder} reads the output. One timer checks how long I have waited for a reply. The other updates the clock.
+
+\diagram{5}{fig:class}{Main GUI classes, ownership and number of objects}
+
+\begin{spec}{tab:guiops}{GUI operations and their effects}
+\begin{tabularx}{\linewidth}{P{51mm}P{30mm}Y}
+\rowhead\hd{Operation}&\hd{Returns}&\hd{Purpose}\\
+\id{App.connect()} & \id{None} & Start the C client with the host, port and \id{--machine} option.\\
+\id{encode_command()} & Bytes & Quote field values and return one line for the C client.\\
+\id{App._send()} & \id{None} & Write the line to C and queue the action.\\
+\id{Decoder.feed()} & Iterator & Keep incomplete bytes and return complete message blocks in order.\\
+\id{App._read()} & \id{None} & Check each reply or pass an event to the event handler.\\
+\id{App._handle_event()} & \id{None} & Update the room, item, times or history.\\
+\id{App._close()} & \id{None} & Stop the process and clear the local session.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+Qt sends one command per line. The C client ends each reply or event with a blank line. The decoder skips the \id{CONNECTED} line and waits for a full block before it reads the UTF-8 text. This matters when part of a character arrives in the next read. Over TCP, the receiver uses the byte count in \see{wire}.
+
+\clearpage
+\subsection{Client data and the C session loop}\label{model}
+\subsubsection{What does the C client keep in memory?}
+For each connection, the C client creates a \id{Session}. It holds the socket, request numbers, timers and a buffer for incoming bytes. The client keeps this data in memory. It saves no local auction database or session file.
+
+\diagram{9}{fig:types}{C data structures used to send and receive messages}
+
+\begin{spec}{tab:fields}{Main fields and how long the program keeps them}
+\begin{tabularx}{\linewidth}{P{43mm}P{38mm}Y}
+\rowhead\hd{Data}&\hd{Type}&\hd{Purpose and lifetime}\\
+\id{fd}, \id{seq} & Integers & Socket and last request number for this connection.\\
+\id{pending}, \id{heartbeat} & Integers & IDs of the user request and the heartbeat. Zero means no reply is due.\\
+\id{server_time}, \id{sync_at}, \id{ends_at} & 64-bit integers & Last known server time, local time at that check and item deadline.\\
+\id{frames} & \id{frame_buf_t} & Bytes waiting for a complete frame. The buffer lasts for the session.\\
+Outgoing command & \id{msg_t} & Holds its own field names and values until the command is written.\\
+Incoming message & \id{msg_view_t} & Refers to a writable payload and a field table. Both must remain valid while reading the message.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+For an outgoing command, the client copies the values into its own message. For an incoming message, the parser can point directly to the values in the payload. This saves a copy, but the client must finish reading the values before it uses that buffer again.
+
+\clearpage
+\subsubsection{Reading GUI commands and server data}
+The C client uses \id{poll()} to wait for a GUI command, data from the server or the next timer. While it waits for a reply, it pauses new commands from the GUI. It keeps reading the socket, so I can still see live bids.
+
+\diagram{4}{fig:activity}{How the C client reads data from the server}
+
+\begin{spec}{tab:cops}{C client operations and return values}
+\begin{tabularx}{\linewidth}{P{45mm}P{42mm}Y}
+\rowhead\hd{Function}&\hd{Return value}&\hd{Responsibility}\\
+\id{cli_command()} & 1 for a valid GUI request & Read the command name and quoted fields into a \id{msg_t}.\\
+\id{send_command()} & 0 or $-1$ & Assign an ID and send one complete frame.\\
+\id{read_socket()} & 0, 1 or $-1$ & Continue reading, report a clean end of input or report a failure.\\
+\id{receive_payload()} & 0 or error code & Select a field table and parse the incoming text.\\
+\id{received()} & 0 or $-1$ & Handle a reply or event. Fail if a reply has an unknown ID.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+With \id{--machine}, the C client uses a fixed format for replies and events. It sends its own error details through a separate pipe (\id{stderr}). Qt shows them in Activity. The decoder only reads messages from \id{stdout}.
+
+\clearpage
+\subsection{Application protocol}\label{wire}
+\subsubsection{How does the client know where a message ends?}
+TCP keeps bytes in order. A single read can still return part of a message or several messages together. Both sides put the length in the first four bytes of each frame. Once the receiver has that many bytes of text, it knows where the next frame starts.
+
+\diagram{10}{fig:frame}{Frame layout and the three types of message}
+
+The length is an unsigned number. The most significant byte comes first. The writer counts the UTF-8 bytes after it replaces special characters with escape sequences. Counting characters would give the wrong size when a character uses more than one byte.
+
+\begin{spec}{tab:format}{Message format and limits}
+\begin{tabularx}{\linewidth}{P{40mm}Y}
+\rowhead\hd{Part}&\hd{Rule}\\
+Frame & A four-byte unsigned length in big-endian order, followed by 1 to 65,536 bytes of UTF-8. The length excludes the four bytes.\\\midrule
+Header & Up to 64 bytes. Separate tokens with one space. The three forms are \id{<NAME> <seq>}, \id{RES <seq> <code>} and \id{EVT <NAME>}.\\\midrule
+Names and keys & Use 1 to 31 characters. Names use uppercase letters, digits and underscores. Keys use lowercase letters, digits and underscores. \id{RES} and \id{EVT} are reserved.\\\midrule
+Sequence number & The parser accepts unsigned 32-bit decimal values. The C client starts at 1, increases the number for each request and ends the session when its signed counter runs out.\\\midrule
+Fields & One \id{key=value} pair per line. Split at the first equals sign. Keys must be unique. Empty values are allowed. The parser allows one final line break.\\\midrule
+Text & A line break inside a value becomes \texttt{\char92 n}. A backslash becomes \texttt{\char92\char92}. Reject unknown escapes, invalid UTF-8 and zero bytes.\\\midrule
+Capacity & The client sends up to 32 fields with up to 511 bytes per value before escaping. The server parses up to 32 request fields. The client can use a larger field table for list replies. The frame limit still applies.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\clearpage
+\subsubsection{Encoding a command, reply or event}\label{encoding}
+The first line tells the receiver what to expect. A command gives the action and request ID. A reply gives the same ID and a status code. An event header has the event name and no request ID. The writer uses the same rules for the fields and length in all three cases.
+
+\diagram{11}{fig:encode}{Shared writer for commands, replies and events}
+
+\begin{spec}{tab:writer}{Steps in the shared writer}
+\begin{tabularx}{\linewidth}{P{42mm}Y}
+\rowhead\hd{Function}&\hd{Operation}\\
+\id{wr_cmd()}, \id{wr_res()} or \id{wr_evt()} & Remember the current buffer position, reserve four bytes and write the correct first line.\\\midrule
+\id{wr_kv_n()} & Check the key and the text. Add a line break, the key, an equals sign and the escaped value.\\\midrule
+\id{wr_end()} & Check for earlier errors and confirm the size. Fill in the four bytes or restore the original buffer position.\\\midrule
+\id{send_all()} & On the client, continue sending the remaining bytes if the socket accepts only part of the frame.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+The server has one queue for each connection. It builds a complete reply in a separate buffer before adding it to the queue. If an event goes into the queue first, the client reads that event first. The bytes of the two frames stay separate.
+
+\clearpage
+\subsubsection{Decoding a TCP frame}\label{stream}
+The receiver waits for the first four bytes, then checks the length. If the length is zero or too large, the receiver can close the connection right away. It does not have to wait for the rest of a bad frame.
+
+\diagram{12}{fig:decode}{Length checks, partial input and remaining bytes}
+
+Both sides use \id{frame_peek()} to check the bytes in the buffer without removing them.
+
+\begin{spec}{tab:frame-results}{Frame reader results and actions}
+\begin{tabularx}{\linewidth}{P{48mm}Y}
+\rowhead\hd{Result}&\hd{Action}\\
+\id{FRAME_NEED_MORE} & Keep every byte. Wait for the next read and check the length again.\\\midrule
+\id{FRAME_OK} & Take exactly one payload. Remove the four-byte header and the payload from the input buffer. Check the remaining bytes.\\\midrule
+\id{FRAME_ERR_EMPTY} & The length is zero. Close the connection.\\\midrule
+\id{FRAME_ERR_TOO_BIG} & The length exceeds 65,536 bytes. Close the connection without waiting for the payload.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+On the client, \id{frame_buf_pop()} copies one payload and moves any bytes left over to the start of the buffer. The server copies the payload and moves its reading position forward. Both give the parser a complete copy that it can change.
+
+\clearpage
+\subsubsection{Parsing and routing messages}\label{parse}
+Once the receiver has a full payload, the parser reads the header to find the message type. It checks the UTF-8 text and splits each field at the first equals sign. Then it checks the key and restores any line breaks and backslashes in the value.
+
+\diagram{13}{fig:parser}{From a complete payload to a checked message}
+
+\begin{spec}{tab:parse}{Internal results of the C parser}
+\begin{tabularx}{\linewidth}{rP{50mm}Y}
+\rowhead\hd{Value}&\hd{Parser result}&\hd{Meaning}\\
+0 & \id{PROTO_OK} & The message is ready to use.\\
+$-1$ & \id{PROTO_E_HEADER} & The size, header or a header token is invalid.\\
+$-2$ & \id{PROTO_E_FIELD} & A field line is blank, has an invalid or repeated key, or has no equals sign.\\
+$-3$ & \id{PROTO_E_ESCAPE} & A value uses a bad escape.\\
+$-4$ & \id{PROTO_E_TOO_MANY} & The field table is full.\\
+$-5$ & \id{PROTO_E_NUL} & A zero byte occurs inside the payload.\\
+$-6$ & \id{PROTO_E_UTF8} & The payload contains invalid UTF-8.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+If the parser can read the request ID but a later field fails, the server can reply with 400. Without the ID, it cannot say which request failed, so it closes the connection. It also closes the connection if a client sends a reply or an event. The client ends its session if the server sends invalid data.
+
+The client and server share the parser because they use the same message format. Once the parser finishes, the server checks the command, login and room rules. I can look up the status codes and error messages in \see{status}.
+
+\clearpage
+\section{Design choices and tests}\label{considerations}
+\subsection{Why use a separate C process?}
+While the C client waits for the server, I can still use the window and see the clock count down. The GUI also needs to show live bids while it waits for a reply to my own request.
+
+\begin{spec}{tab:choices}{What each design choice helps with and what it costs}
+\begin{tabularx}{\linewidth}{P{36mm}Y Y}
+\rowhead\hd{Choice}&\hd{Benefit}&\hd{Cost or limit}\\
+One C process per connected window & Qt can update the screen while the C client waits for data from the server. & Qt must start, watch and stop the process. The local link needs its own decoder.\\\midrule
+One TCP connection & Commands, replies and live events share the same session. & The client must recognize each message and keep event handling separate.\\\midrule
+One pending user command & Replies stay in the same order as the GUI actions. & A slow action delays later user commands. Heartbeats need a separate ID.\\\midrule
+Text fields with a length header & The text is easy to read during tests. The header tells the reader when a message is complete. & Both sides must use the same field names and escape rules.\\\midrule
+Server time and local clock & The clock updates without a request every second. & If a message arrives late, the clock can show more time than I have left.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\subsection{Which part checks the auction rules?}
+The shared C code reads and writes messages. The server checks who can take each action and decides whether to accept a bid. The GUI only needs the result and the room updates. It has no direct link to the database.
+
+Qt sends a signal when data arrives or a timer ends. The window calls the function for that signal and updates the screen. At the moment the same class handles the layout, session and user actions. If I add more screens, I can move the C process and request queue into a separate class so I can test them on their own.
+
+\clearpage
+\subsection{What did I check?}\label{verification}
+I checked the macOS client and protocol on 14 December. The last full Linux test run was on 12 December. The two sets of tests cover different parts of the system.
+
+\begin{spec}{tab:tests}{Design checks and supporting tests}
+\begin{tabularx}{\linewidth}{P{40mm}Y P{51mm}}
+\rowhead\hd{Design area}&\hd{What the check covers}&\hd{Test file}\\
+Frame reader \newline \see{stream} & Partial input, multiple frames and the maximum length. & \id{test_frame.c}\\\midrule
+Parser \newline \see{parse} & Header rules, escaping, invalid text and field limits. & \id{test_proto.c}\\\midrule
+GUI actions and events \newline \see{interactions} & The buyer sees the new price. The seller sees it after rejoining. & \id{qt_gui_test.py}\\\midrule
+GUI message format \newline \see{classes} & Split output, UTF-8, quotes and message boundaries. & \id{ui_integration_test.py}\\\midrule
+Window controls \newline \see{screens} & Seller and buyer access, timers and reconnect. & \id{qt_gui_test.py}\\\midrule
+Room and seller rules \newline \see{roles} & Owner access, Buy Now, return deadline and restart. & \id{regression_test.py}\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+The frame tests passed all 35 checks and the protocol tests passed all 92,518. The GUI decoder also read messages that arrived in parts. With a simulated server, I checked that Qt started the C client, waited for a full \id{PING} reply and started a new process when I reconnected. The C tests are in \id{tests/unit/} and the Python tests are in \id{tests/integration/}.
+
+In the full two-minute test, the server accepted a bid 115 seconds after the seller left. The buyer got the room closure event after 120.138 seconds. This time includes the wait for the next timer check and delivery of the event. The earlier sale stayed in History. The unfinished items had no winner.
+
+\subsection{What do I still need to check before the demo?}
+The GUI tests ran offscreen. They checked the controls and the results, but I still need to see if the text is easy to read on the presentation display. I also need to run the client and server on separate computers.
+
+\clearpage
+\appendix
+\section{Application protocol reference}\label{catalogue}
+\subsection{Connection, account and room messages}\label{account}
+Each command has a name and a sequence number. I use the number to find its reply. Brackets mark optional fields. A dash means there are no fields. These tables show what I get on success. For errors, I use \see{status}.
+
+\begin{spec}{tab:account}{Connection and account commands}
+\begin{tabularx}{\linewidth}{P{32mm}P{46mm}Y}
+\rowhead\hd{Command}&\hd{Request fields}&\hd{Reply fields on success}\\
+\id{PING}&---&\id{server_time}\\\midrule
+\id{REGISTER}&\id{username}, \id{password}&\id{user_id}, \id{username}\\\midrule
+\id{LOGIN}&\id{username}, \id{password}&\id{user_id}, \id{username}, \id{token}, \id{server_time}\\\midrule
+\id{CHANGE_PASS}&\id{old_password}, \id{new_password}&---\\\midrule
+\id{LOGOUT}&---&---\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\id{PING} works before and after login. Register and log in while signed out. All remaining actions require a login. Room creation and entry also require the user to be outside a room.
+
+\begin{spec}{tab:room}{Room commands and successful replies}
+\begin{tabularx}{\linewidth}{P{32mm}P{46mm}Y}
+\rowhead\hd{Command}&\hd{Request fields}&\hd{Reply fields on success}\\
+\id{ROOM_CREATE}&\id{name}, \id{[description]}, \id{[password]} &\id{owner_id}, \id{room_id}. The owner enters the room.\\\midrule
+\id{ROOM_LIST}&--- &\id{count} and up to 16 room rows.\\\midrule
+\id{ROOM_INFO}&\id{room_id}&\id{room_id}, \id{name}, \id{description}, \id{owner_id}, \id{is_private}, \id{is_open}, \id{member_count}, \id{created_at} and room times if set.\\\midrule
+\id{ROOM_JOIN}&\id{room_id}, \id{[password]} &\id{room_id}, \id{owner_id}, room times if set and active item data if present.\\\midrule
+\id{ROOM_LEAVE}&--- &Room times if the seller leaves.\\\midrule
+\id{ROOM_KICK}&\id{target_user_id}&---. Only the room owner can remove a member.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\textbf{Room rows.} The prefix is \id{room_<i>_}, where \id{<i>} is the row number starting at zero. The fields are \id{id}, \id{name}, \id{owner_id}, \id{is_private} and \id{member_count}.
+
+\textbf{Room times.} While the seller is away, \id{closes_at_ms} gives the room deadline and \id{server_time_ms} gives the server time. Both use milliseconds.
+
+\textbf{Active item.} If an auction is running when I join, the reply can include \id{item_id}, \id{amount}, \id{ends_at} and \id{server_time}. The last two fields use seconds.
+
+\clearpage
+\subsection{Items, bids, history and statistics}\label{items}
+The server checks my account and room before it allows an action. The client sends prices and bids in whole VND. The first row in each list has number zero.
+
+\begin{spec}{tab:items}{Item, auction and history commands}
+\begin{tabularx}{\linewidth}{P{32mm}P{66mm}Y}
+\rowhead\hd{Command}&\hd{Request fields}&\hd{Reply fields on success}\\
+\id{ITEM_CREATE}&\id{name}, \id{start_price}, \id{buy_now_price}, \id{duration_sec}, \id{scheduled_start}, \id{[description]}&\id{item_id}, \id{room_id}, \id{status}. The item starts as \id{PENDING}.\\\midrule
+\id{ITEM_DELETE}&\id{item_id}&---\\\midrule
+\id{ITEM_LIST}&\id{[room_id]}, \id{[status]}&\id{room_id}, \id{count}, \id{server_time} and item rows.\\\midrule
+\id{ITEM_SEARCH}&\id{[q]}, \id{[from]}, \id{[to]}, \id{[status]}&\id{count} and item rows.\\\midrule
+\id{BID}&\id{item_id}, \id{amount}&---. The price or result comes in an event.\\\midrule
+\id{BUY_NOW}&\id{item_id}&---. The server uses the stored Buy Now price.\\\midrule
+\id{HISTORY}&\id{[filter]}&\id{count} and history rows.\\\midrule
+\id{STATS}&---&Six account statistics.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\begin{spec}{tab:rows}{Fields and row limits in result lists}
+\begin{tabularx}{\linewidth}{P{42mm}Y}
+\rowhead\hd{List and limit}&\hd{Fields in each row}\\
+Items, up to 4 rows\newline \id{item_<i>_} &
+\id{id}, \id{room_id}, \id{seller_id}, \id{name}, \id{description}, \id{start_price}, \id{current_price}, \id{buy_now_price}, \id{duration_sec}, \id{scheduled_start}, \id{status}, \id{[ends_at]}\\\midrule
+History, up to 20 rows\newline \id{history_<i>_} &
+\id{item_id}, \id{name}, \id{status}, \id{final_price}, \id{is_seller}, \id{is_winner}, \id{has_bid}, \id{bid_count}, \id{highest_bid}\\\midrule
+Statistics, no prefix &
+\id{rooms_joined}, \id{bids_placed}, \id{items_won}, \id{total_spent}, \id{items_sold}, \id{total_earned}\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\textbf{Item rules.} If I leave out \id{scheduled_start}, the C parser sets it to zero. I can add an item only as the owner in the room. For deletion, the server checks that the item is pending and that I am its seller or the room owner. As a buyer, I can bid or use Buy Now only on the active item in my room.
+
+\textbf{Filters.} Item lists use \id{all}, \id{current}, \id{upcoming} or \id{past}. With no room ID, the server uses the current room. Search checks the name, description and scheduled start. It accepts \id{all}, \id{PENDING}, \id{ACTIVE}, \id{SOLD} or \id{UNSOLD}. Private items are visible only to members. History accepts \id{all}, \id{bid}, \id{won} or \id{sold}.
+
+\clearpage
+\subsection{Server events}\label{events}
+An event starts with \id{EVT} and the event name. It has no request ID or status code. The server sends ten types of events. The GUI checks that a room event belongs to my current room before it updates the screen.
+
+\begin{spec}{tab:events}{Event fields, recipients and screen updates}
+\begin{tabularx}{\linewidth}{P{36mm}P{58mm}Y}
+\rowhead\hd{Event}&\hd{Fields}&\hd{Receiver and effect}\\
+\id{USER_JOINED}&\id{room_id}, \id{user_id}, \id{username} & All members, including the new user. Refresh room details. Clear the room timer if the owner returns.\\\midrule
+\id{USER_LEFT}&\id{room_id}, \id{user_id}, \id{username}, room times if the owner leaves & Remaining members. Refresh the room and show the seller timer when needed.\\\midrule
+\id{KICKED}&\id{room_id}& Only the removed user. Return to Lobby.\\\midrule
+\id{ROOM_CLOSED}&\id{room_id}, \id{reason} & Room members. The reason is \id{seller_timeout}. Clear the room and stay signed in.\\\midrule
+\id{QUEUE_UPDATED}&\id{room_id}, \id{item_id}, \id{action}& Room members. Reload the list after \id{CREATED} or \id{DELETED}.\\\midrule
+\id{ITEM_STARTED}&Auction fields & Room members. Set the active item, price and clock.\\
+\id{NEW_BID}&Auction fields & Room members, including the bidder. Update price and end time.\\
+\id{TIME_WARNING}&Auction fields & Room members. Show a warning at 30 seconds or less.\\
+\id{ITEM_SOLD}&Auction fields & Room members. Show the winner and final price.\\
+\id{ITEM_UNSOLD}&Auction fields & Room members. Clear the active item without a winner.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\textbf{Auction fields.} The five auction events include \id{room_id}, \id{item_id}, \id{user_id}, \id{amount}, \id{ends_at} and \id{server_time}. When an item sells, the user ID tells me who won and the amount gives the final price. The GUI uses the end time and server time to update the clock.
+
+\textbf{Session end.} The shared header also defines \id{SESSION_ENDED}. The C client passes this event to Qt and ends the session. The main server currently closes the socket on timeout without sending this event. Qt clears the session when the C process ends.
+
+\clearpage
+\subsection{Status codes and error messages}\label{status}
+A reply starts with \id{RES}, the request ID and a three-digit code. If the request fails, I can find the reason in \id{msg}. The GUI replaces underscores with spaces when it shows the reason in Activity.
+
+\begin{spec}{tab:codes}{Response codes and suggested client actions}
+\begin{tabularx}{\linewidth}{P{12mm}P{38mm}Y}
+\rowhead\hd{Code}&\hd{Meaning}&\hd{Suggested action}\\
+200 & Success & Apply the reply fields or finish the pending action.\\
+400 & Invalid request & Check the command name, fields, types and values.\\
+401 & Login required or wrong credentials & Check login state and account details.\\
+403 & Access denied & Check the room password, membership and role.\\
+404 & Resource missing & Refresh the list before choosing an item or room.\\
+409 & Action conflicts with current state & Check the active item, price, room and session.\\
+500 & Server error & Report the error. Check the result before trying again.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\begin{spec}{tab:errors}{Server error messages by code and area}
+\begin{tabularx}{\linewidth}{P{14mm}P{28mm}Y}
+\rowhead\hd{Code}&\hd{Area}&\hd{Values of \id{msg}}\\
+400 & General & \id{bad_request}, \id{unknown_command}, \id{invalid_fields}, \id{missing_fields}\\
+400 & Room & \id{missing_name}, \id{missing_room_id}, \id{invalid_room_id}, \id{invalid_target_user_id}\\
+400 & Items & \id{invalid_item_fields}, \id{missing_or_invalid_fields}, \id{invalid_duration}, \id{invalid_item_id}, \id{invalid_from_time}, \id{invalid_to_time}\\
+400 & Auction & \id{invalid_auction_request}, \id{missing_or_invalid_fields}, \id{invalid_item_id}\\\midrule
+401 & Account & \id{login_required}, \id{bad_credentials}\\
+403 & Access & \id{room_access_denied}, \id{item_access_denied}, \id{auction_access_denied}\\
+404 & Lookup & \id{user_not_found}, \id{room_or_member_not_found}, \id{item_or_room_not_found}, \id{auction_not_found}\\\midrule
+409 & Account & \id{session_exists}, \id{already_logged_in}, \id{username_exists}\\
+409 & Room & \id{already_in_room}, \id{not_in_room}, \id{room_conflict}\\
+409 & Auction & \id{item_conflict}, \id{item_not_active_in_room}, \id{auction_conflict}\\
+500 & Server & \id{internal_error}, \id{auction_internal_error}\\
+400, 404, 500 & History & \id{history_list_failed}, \id{history_stats_failed}. The history module supplies the code.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+If I lose the connection before I get a reply, the server may already have saved my action. The client clears the request and does not send it again on its own. For a purchase, I check History before I try again.
+
+\clearpage
+\section{My work and review questions}\label{allocation}
+\subsection{My tasks and estimated points}
+My part covers the GUI, the C client and the protocol both sides use. I need to explain how the client sends a message, reads a frame and checks its fields. The server socket loop, database and auction decisions are outside my task.
+
+\begin{spec}{tab:points}{My estimated points by function}
+\begin{tabularx}{\linewidth}{P{48mm}rrY}
+\rowhead\hd{Marking guide item}&\hd{Total}&\hd{My part}&\hd{What I cover}\\
+Stream handling & 1 & 1.00 & Shared framing, partial reads and writes.\\
+Server socket I/O & 2 & 0 & Server network loop.\\
+Registration and accounts & 2 & 0.50 & Registration and password messages.\\
+Login and sessions & 2 & 0.50 & Login state, heartbeat and reconnect.\\
+Room access control & 1 & 0.25 & Password fields and access errors.\\
+Create rooms & 1 & 0.25 & Owner ID and automatic entry.\\
+List rooms & 1 & 0.25 & Read room rows and details.\\
+Create auction items & 2 & 0.50 & Item fields and queue updates.\\
+Delete auction items & 1 & 0.25 & Delete request and result.\\
+Join auction rooms & 2 & 0.50 & Entry, role and active auction data.\\
+Bidding & 2 & 0.50 & Request ID, reply and live price.\\
+Buy Now & 1 & 0.25 & Purchase request and sale result.\\
+Activity logging & 1 & 0 & Server logging is outside my task.\\
+Time warning and reset & 2 & 0.50 & Read the server time and new deadline.\\
+Graphical user interface & 3 & 3.00 & Qt screens, controls and link to C.\\
+\midrule
+\textbf{Fixed total} & \textbf{24} & \textbf{8.25} & \textbf{My estimate before advanced features.}\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+I estimate my part at \textbf{8.25 points}. I count 3 for the GUI and 1 for stream handling. The marking guide has no separate score for the protocol, so I count my client and protocol work as one quarter of the 17 shared points. That adds 4.25 points.
+
+The group still needs to agree on the split. I left out the 2 to 10 points for advanced features because we have not agreed on their value yet. The lecturer decides the final grade.
+
+\clearpage
+\subsection{What changed since the checkpoint}
+When I review \id{slide-1.pdf}, I need to check which parts still match the code. The order of the bid messages is one change I need to explain.
+
+\begin{spec}{tab:changes}{Changes to the checkpoint slides}
+\begin{tabularx}{\linewidth}{P{31mm}Y}
+\rowhead\hd{Old slide}&\hd{What I need to explain}\\
+4 and 6 & The old slides show the GUI as unfinished. I can now show how Qt starts the C client, which process owns the socket, how Qt matches replies to queued actions and what happens if I disconnect.\\\midrule
+5 & The frame format is the same. I need to explain how the writer builds a frame, how the reader handles a split frame and how the parser checks the text.\\\midrule
+13 & A successful join puts the new client in the room before the server sends \id{USER_JOINED}. The new member also gets that event.\\\midrule
+14 & The old slide puts the reply first. In the current code, \id{auction_bid()} sends the event through a callback before \id{cmd_bid()} calls \id{reply_ok()}. The bidder can see the new price before the reply.\\\midrule
+16 & I can run the demo from the GUI. When I create a room, I enter as its only seller. Only I can add items while I am in the room. If I leave, the room timer starts.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\subsection{Questions for my own review}
+I try to answer each question first. If I get stuck, I use the link or function name to check my answer.
+
+\begin{spec}{tab:review}{Questions for reviewing the client and protocol}
+\begin{tabularx}{\linewidth}{P{77mm}Y}
+\rowhead\hd{Question}&\hd{Where to check}\\
+Does the GUI connect to the server directly? Why does it start a C process? & \figref{fig:components} and \see{classes}.\\\midrule
+When can I click Bid or Buy Now? & \tabref{tab:controls} and \id{App._controls()}.\\\midrule
+Why can a price change arrive before my bid reply? & \figref{fig:sequence} and \see{interactions}.\\\midrule
+What happens if one TCP read contains only part of a frame? & \figref{fig:decode} and \id{frame_peek()}.\\\midrule
+When does the server return 400 and when does it close the connection? & \see{parse} and \tabref{tab:errors}.\\\midrule
+If the seller leaves, do my bids still count? What ends when I use Buy Now? & \figref{fig:auction} and \see{events}.\\
+\bottomrule
+\end{tabularx}
+\end{spec}
+
+\end{document}
