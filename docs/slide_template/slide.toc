@@ -1,7 +1,7 @@
 \beamer@sectionintoc {1}{Introduction and Objectives}{3}{0}{1}
-\beamer@sectionintoc {2}{Requirements and Product Design}{6}{0}{2}
-\beamer@sectionintoc {3}{Client and Server Architecture}{10}{0}{3}
-\beamer@sectionintoc {4}{Application-Layer Protocol}{14}{0}{4}
-\beamer@sectionintoc {5}{Implementation}{18}{0}{5}
-\beamer@sectionintoc {6}{Task Allocation}{22}{0}{6}
-\beamer@sectionintoc {7}{Conclusion and Live Demonstration}{23}{0}{7}
+\beamer@sectionintoc {2}{Requirements and Product Design}{5}{0}{2}
+\beamer@sectionintoc {3}{Client and Server Architecture}{7}{0}{3}
+\beamer@sectionintoc {4}{Application-Layer Protocol}{9}{0}{4}
+\beamer@sectionintoc {5}{Implementation}{13}{0}{5}
+\beamer@sectionintoc {6}{Task Allocation}{17}{0}{6}
+\beamer@sectionintoc {7}{Live Demonstration}{18}{0}{7}

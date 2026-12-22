@@ -1,16 +1,16 @@
-\frametitle{4.2. Message Types: Placing a Bid on the Wire}
+\frametitle{4.3. Message Types: Placing a Bid on the Wire}
 \footnotesize
   Commands, responses, and events share one TCP connection and arrive in order.
 
   \vspace{0.08em}
-  \key{Command} \quad {\scriptsize\texttt{<NAME> <seq>} --- Buyer places a 150,000 VND bid}
+  \key{Command} \quad {\scriptsize\texttt{<NAME> <sequence>} --- Buyer places a 150,000 VND bid}
 \begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
 BID 17
 item_id=42
 amount=150000
 \end{lstlisting}
 
-  \key{Response} \quad {\scriptsize\texttt{RES <seq> <code>} --- Server confirms sequence 17 to the sender}
+  \key{Response} \quad {\scriptsize\texttt{RES <sequence> <code>} --- Server confirms sequence 17 to the sender}
 \begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
 RES 17 200
 \end{lstlisting}

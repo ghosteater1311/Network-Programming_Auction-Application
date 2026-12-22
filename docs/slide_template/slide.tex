@@ -126,23 +126,7 @@
 % OUTLINE
 % ============================================================
 \begin{frame}{Presentation Outline}
-  \centering
-  \small
-  \renewcommand{\arraystretch}{1.24}
-  \begin{tabularx}{0.98\textwidth}{@{}l Y@{}}
-    \toprule
-    \textbf{Section} & \textbf{Scope} \\
-    \midrule
-    \key{1. Introduction and Objectives} & Project scope, problem analysis, and acceptance criteria \\
-    \key{2. Requirements and Product Design} & Functional requirements (FR01--FR10), auction rules, and GUI \\
-    \key{3. Client and Server Architecture} & System split, \texttt{epoll}/\texttt{poll} I/O loops, and SQLite data model \\
-    \key{4. Application-Layer Protocol} & Length-prefixed TCP framing, wire messages, and sequences \\
-    \key{5. Implementation} & Request dispatch, atomic bids, deadlines, and restart recovery \\
-    \key{6. Evaluation} & Automated test suite, 100-client stress results, and limits \\
-    \key{7. Task Allocation} & Features and estimated points per group member \\
-    \key{8. Conclusion and Live Demo} & Evidence summary, live walkthrough, and Q\&A appendices \\
-    \bottomrule
-  \end{tabularx}
+  \tableofcontents
 \end{frame}
 
 % ============================================================
@@ -207,7 +191,7 @@
     \midrule
     \key{Simultaneous bids} &
       Two buyers submit 150,000 VND at once; both appear accepted or overwrite each other. &
-      One guarded transaction commits; competing bids fail with \texttt{409 Conflict}. \\
+      One guarded transaction commits; competing bids fail with conflict. \\
     \key{Last-second sniping} &
       A bid arrives 2 s before expiry, leaving other buyers no time to respond. &
       A valid bid with under 30 s left resets the item deadline to now + 30 s. \\
@@ -216,103 +200,11 @@
       A fixed 120 s seller-return timer starts; completed sales remain in history. \\
     \bottomrule
   \end{tabularx}
-
-  \vspace{0.35em}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{One source of truth}
-        \footnotesize
-        Clients never decide winners or prices. Local GUI checks catch form
-        errors early, and the server validates every rule again before commit.
-      \end{block}
-    \end{column}
-    \begin{column}{0.49\textwidth}
-      \begin{block}{Server-driven clocks}
-        \footnotesize
-        \texttt{LOGIN}, \texttt{PING}, and auction events carry server time so
-        local clock skew on buyer machines cannot desync countdowns.
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-\begin{frame}{1.3. Project Objectives and Acceptance Criteria}
-  \small\key{Overall goal:}\enspace Run fair, persistent real-time auctions over TCP with bounded per-client resources.
-
-  \vspace{0.30em}
-  \footnotesize
-  \renewcommand{\arraystretch}{1.24}
-  \begin{tabularx}{\textwidth}{@{}L{3.1cm} Y L{2.1cm}@{}}
-    \toprule
-    \textbf{Objective} & \textbf{Acceptance criterion} & \textbf{Requirements} \\
-    \midrule
-    \key{O1. Control access} &
-      One login per account, salted password hashes, and private rooms hidden from non-members. &
-      FR01--FR03 \\
-    \key{O2. Manage queues} &
-      Only the room owner adds or deletes \texttt{PENDING} items; at most one item is \texttt{ACTIVE} per room. &
-      FR04, FR05 \\
-    \key{O3. Enforce fair bids} &
-      Guarded transactions accept one bid per price step; Buy Now settles immediately and advances the queue. &
-      FR06, FR07 \\
-    \key{O4. Survive faults} &
-      Late bids reset to 30 s; seller absence closes the room at 120 s; restarts preserve saved deadlines and sales. &
-      FR08, FR10 \\
-    \key{O5. Audit and review} &
-      Users inspect filtered history and 6 summary totals; server logs every request without exposing secrets. &
-      FR09, FR10 \\
-    \bottomrule
-  \end{tabularx}
 \end{frame}
 
 % ============================================================
 \section{Requirements and Product Design}
-
-\begin{frame}{2.1. Functional Requirements: Accounts, Rooms, and Items}
-  \footnotesize
-  \renewcommand{\arraystretch}{1.28}
-  \begin{tabularx}{\textwidth}{@{}L{1.05cm} L{3.1cm} Y@{}}
-    \toprule
-    \textbf{ID} & \textbf{Function} & \textbf{Required behavior} \\
-    \midrule
-    \key{FR01} & Accounts and sessions &
-      Register (3--32 chars, 8--128 B password), log in, change password, and log out. One active login per account; 30 s login deadline and 45 s idle timeout. \\
-    \key{FR02} & Auction rooms &
-      Signed-in users outside a room create public or password-protected rooms and enter automatically as owner (seller). \\
-    \key{FR03} & Room membership &
-      List rooms, view room info, join one room at a time (password checked for private rooms), leave, or kick another member (owner only). \\
-    \key{FR04} & Item queue &
-      Only the signed-in owner of an open room lists items (start price, Buy Now $>$ start, positive duration, optional start time). Idle rooms start the earliest eligible item. \\
-    \key{FR05} & Delete and search &
-      Owner deletes \texttt{PENDING} items only (soft-deleted to \texttt{DELETED}). Users list items by status and search by keyword, time range, and status. \\
-    \bottomrule
-  \end{tabularx}
-\end{frame}
-
-\begin{frame}{2.2. Functional Requirements: Auctions, History, and Recovery}
-  \footnotesize
-  \renewcommand{\arraystretch}{1.24}
-  \begin{tabularx}{\textwidth}{@{}L{1.05cm} L{3.1cm} Y@{}}
-    \toprule
-    \textbf{ID} & \textbf{Function} & \textbf{Required behavior} \\
-    \midrule
-    \key{FR06} & Live bidding &
-      Room buyers bid on the active item by at least +10,000 VND. The seller cannot bid on their own item. \\
-    \key{FR07} & Direct purchase &
-      \texttt{BUY\_NOW} (or a bid $\ge$ Buy Now price) sells the item immediately at the Buy Now price and starts the next queued item. \\
-    \key{FR08} & Warning and reset &
-      Broadcast \texttt{TIME\_WARNING} once at $\le 30$ s remaining. A valid bid with $< 30$ s left resets the item deadline to now + 30 s. \\
-    \key{FR09} & History and stats &
-      Filter completed auctions (\texttt{all}, \texttt{bid}, \texttt{won}, \texttt{sold}) and report rooms joined, accepted bids, items won/sold, and VND spent/earned. \\
-    \key{FR10} & Logging and recovery &
-      Record UTC request code and duration (warn $> 50$ ms). Restart recovery keeps active deadlines, settles expired items, and enforces 120 s room deadlines. \\
-    \bottomrule
-  \end{tabularx}
-
-  \takeaway{\textbf{Quality limits:} clear status codes with failure reasons; bounded buffers per client (slow clients never block others); no real money transfer.}
-\end{frame}
-
-\begin{frame}{2.3. Actors, Use Cases, and Item Lifecycle}
+\begin{frame}{2.1. Actors, Use Cases, and Item Lifecycle}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.56\textwidth}
       \centering
@@ -396,7 +288,7 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}{2.4. Desktop GUI: Screens and Live Behavior}
+\begin{frame}{2.2. Desktop GUI: Screens and Live Behavior}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.32\textwidth}
       \begin{block}{Lobby}
@@ -437,22 +329,12 @@
       \end{block}
     \end{column}
   \end{columns}
-
-  \vspace{0.25em}
-  \begin{block}{Shared window behavior}
-    \footnotesize
-    Controls follow login, room, role, and row selection. Live events refresh
-    prices, timers, queue, history, and totals automatically; errors go to the
-    Activity log. Server time drives countdowns, replies time out after 15 s,
-    disconnect clears state, and passwords are never logged.
-  \end{block}
-  
 \end{frame}
 
 % ============================================================
 \section{Client and Server Architecture}
 
-\begin{frame}{3.1. Overall System Architecture}
+\begin{frame}{3.1. System Architecture}
   \centering
   \resizebox{0.86\linewidth}{!}{%
     \begin{tikzpicture}[
@@ -467,14 +349,14 @@
       \draw[group] (0,0) rectangle (4.55,4.35);
       \node[head] at (2.275,4.68) {Client (PySide6 + C11)};
       \draw[group] (6.15,0) rectangle (13.35,4.35);
-      \node[head] at (9.75,4.68) {Linux Server (C11 + SQLite3 + OpenSSL)};
+      \node[head] at (9.75,4.68) {Server (C11 + SQLite3 + OpenSSL)};
 
       \node[comp,minimum width=3.55cm,minimum height=0.92cm] (gui)
         at (2.275,3.48)
-        {\textbf{GUI process (PySide6)}\\Lobby, Auction, History tabs};
+        {\textbf{GUI process (PySide6)}};
       \node[comp,minimum width=3.55cm,minimum height=0.98cm] (core)
         at (2.275,1.22)
-        {\textbf{C client process}\\protocol, TCP socket, \texttt{poll()}, heartbeat};
+        {\textbf{C client process}\\protocol, TCP socket,\\ \texttt{poll()}, heartbeat};
       \draw[link] (gui.south) -- node[note,right=2pt]{local pipes} (core.north);
 
       \node[comp,minimum width=6.45cm,minimum height=0.84cm] (net)
@@ -488,121 +370,14 @@
         at (9.75,3.74)
         {\textbf{Data layer (SQLite3)}\\prepared queries, transactions, triggers};
 
-      \draw[link] (core.east) -- node[note,above=2pt]{TCP :9000} (net.west);
+      \draw[link] (core.east) -- node[note,above=2pt]{} (net.west);
       \draw[link] (net.north) -- (logic.south);
       \draw[link] (logic.north) -- (data.south);
     \end{tikzpicture}%
   }
-
-  \takeaway{\textbf{Responsibility split:} GUI renders state and sends text commands; the C client owns framing and TCP I/O; both C programs compile \texttt{common/common.c}; the server is the sole authority backed by SQLite.}
-
 \end{frame}
 
-\begin{frame}{3.2. Server Core: Single-Threaded \texttt{epoll} Event Loop}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.47\textwidth}
-      \centering
-      \resizebox{0.93\linewidth}{!}{%
-        \begin{tikzpicture}[
-          loopBox/.style={box,text width=5.0cm,minimum height=0.60cm,
-            inner sep=3pt,font=\footnotesize},
-          loopArrow/.style={arrow}
-        ]
-          \node[strongbox,text width=5.0cm,minimum height=0.60cm,
-                inner sep=3pt,font=\footnotesize] (wait) at (0,0)
-            {\texttt{epoll\_wait}: sockets, signal, or next timer};
-          \node[loopBox] (events) at (0,-0.88)
-            {Accept clients; read frames; write queued bytes; handle signals};
-          \node[loopBox] (timers) at (0,-1.76)
-            {Run due timers (at most 1,000 per turn)};
-          \node[loopBox] (flush) at (0,-2.64)
-            {Flush queued output to ready clients};
-          \node[loopBox] (reap) at (0,-3.52)
-            {Free clients that closed this turn};
-
-          \foreach \a/\b in {wait/events,events/timers,timers/flush,flush/reap}
-            \draw[loopArrow] (\a) -- (\b);
-          \draw[loopArrow] (reap.east) -- ++(0.55,0) |-
-            node[pos=0.52,right,font=\scriptsize,inner sep=1pt]{repeat}
-            (wait.east);
-        \end{tikzpicture}%
-      }
-    \end{column}
-
-    \begin{column}{0.50\textwidth}
-      \begin{block}{Inside the server}
-        \scriptsize
-        \begin{itemize}
-          \item \textbf{Network loop:} one thread, non-blocking sockets, one \texttt{epoll} set; bounded buffers per client.
-          \item \textbf{Dispatcher:} command table with login/room guards; guarantees one reply per request.
-          \item \textbf{Timers \& storage:} min-heap drives the 5 s sweep and 100 ms auction tick; modules share one SQLite handle with zero lock contention.
-          \item \textbf{Logging:} UTC lines with command, seq, code, and duration; \texttt{SIGHUP} reopens logs; no secrets logged.
-        \end{itemize}
-      \end{block}
-
-      \vspace{0.04em}
-      \begin{block}{Key limits}
-        \scriptsize
-        \renewcommand{\arraystretch}{1.08}
-        \begin{tabular}{@{}ll@{\hspace{1.2em}}ll@{}}
-          Max clients & 1,024 & Slow-output cap & 1 MiB \\
-          Default port & 9000 & Slow warning & 50 ms \\
-          Read chunk & 16 KiB & Max payload & 65,536 B \\
-        \end{tabular}
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-\begin{frame}{3.3. Desktop Client: Two-Process Design and \texttt{poll()} Loop}
-  \centering
-  \resizebox{0.98\linewidth}{!}{%
-    \begin{tikzpicture}[
-      comp/.style={draw=hustprimary!65,fill=hustprimary!5,rounded corners=3pt,
-        align=center,inner sep=4pt,font=\footnotesize},
-      sigArrow/.style={{Latex[length=1.8mm]}-{Latex[length=1.8mm]},
-        semithick,draw=hustprimary!75},
-      note/.style={font=\scriptsize,align=center,fill=white,inner sep=1.5pt}
-    ]
-      \node[comp,minimum width=3.9cm,minimum height=1.35cm] (gui) at (0,0)
-        {\textbf{GUI Process (PySide6)}\\Validate input, format one line,\\update tabs on reply/event};
-      \node[comp,minimum width=4.3cm,minimum height=1.35cm] (cli) at (5.65,0)
-        {\textbf{C Client Process (\texttt{poll()})}\\Parse fields, assign seq, pack frame,\\20 s \texttt{PING} heartbeat \& server clock};
-      \node[comp,minimum width=2.45cm,minimum height=1.35cm,fill=hustprimary!12] (srv) at (10.55,0)
-        {\textbf{Server}\\TCP :9000};
-      \draw[sigArrow] (gui.east) -- node[note,above]{local pipes} (cli.west);
-      \draw[sigArrow] (cli.east) -- node[note,above]{TCP frames} (srv.west);
-    \end{tikzpicture}%
-  }
-
-  \vspace{0.25em}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{GUI-to-client contract}
-        \footnotesize
-        \begin{itemize}
-          \item Each click/form writes one escaped text command (no sockets or sequence IDs in Python).
-          \item The C client reads the next line only when no user command is in flight, fills defaults (e.g., start time), and emits structured reply/event blocks.
-          \item Replies pair with the oldest pending action; push events refresh the UI immediately.
-        \end{itemize}
-      \end{block}
-    \end{column}
-
-    \begin{column}{0.49\textwidth}
-      \begin{block}{Connection and framing rules}
-        \footnotesize
-        \begin{itemize}
-          \item Input lines cap at 65,536 B; NUL bytes, empty frames, or oversized frames end the session.
-          \item Heartbeat \texttt{PING} every 20 s (10 s reply timeout; hidden from GUI); \texttt{LOGIN}/\texttt{PING} sync server time.
-          \item On input EOF, half-close socket, drain replies for 2 s, and exit cleanly.
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
-
-\end{frame}
-
-\begin{frame}{3.4. Data Model (ERD)}
+\begin{frame}{3.2. Data Model (ERD)}
   \centering
   \resizebox{0.73\linewidth}{!}{%
     \begin{tikzpicture}[
@@ -695,10 +470,6 @@
           \textbf{recv 2} & \textbackslash n \textcolor{hustprimary}{\textbf{[00 00 00 1E]}} BID 2\textbackslash nitem\_id=42\textbackslash namo \\
           \textbf{recv 3} & unt=150000\textbackslash n \\
         \end{tabular}
-        \rmfamily\smallskip
-
-        \texttt{recv 2} completes \texttt{PING 1} and keeps the trailing header
-        and partial \texttt{BID 2} bytes in \texttt{buf\_t} until \texttt{recv 3}.
       \end{block}
     \end{column}
 
@@ -716,68 +487,7 @@
 
 \end{frame}
 
-\begin{frame}[fragile]{4.2. Message Types: Placing a Bid on the Wire}
-  \footnotesize
-  Commands, responses, and events share one TCP connection and arrive in order.
-
-  \vspace{0.08em}
-  \key{Command} \quad {\scriptsize\texttt{<NAME> <seq>} --- Buyer places a 150,000 VND bid}
-\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
-BID 17
-item_id=42
-amount=150000
-\end{lstlisting}
-
-  \key{Response} \quad {\scriptsize\texttt{RES <seq> <code>} --- Server confirms sequence 17 to the sender}
-\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
-RES 17 200
-\end{lstlisting}
-
-  \key{Event} \quad {\scriptsize\texttt{EVT <NAME>} --- Server pushes the price update to all room members (no seq)}
-\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
-EVT NEW_BID
-room_id=1
-item_id=42
-user_id=2
-amount=150000
-ends_at=1766380230
-server_time=1766380200
-\end{lstlisting}
-
-\end{frame}
-
-\begin{frame}{4.3. Message Sequence: Bidding, Warning, and Buy Now}
-  \centering
-  \resizebox{0.96\linewidth}{!}{%
-    \begin{tikzpicture}
-      \node[strongbox,minimum width=2.8cm,minimum height=0.60cm] (b1) at (0,0) {Buyer 1};
-      \node[strongbox,minimum width=2.8cm,minimum height=0.60cm] (sv) at (5.1,0) {C Server};
-      \node[strongbox,minimum width=2.8cm,minimum height=0.60cm] (b2) at (10.2,0) {Seller / Buyer 2};
-
-      \draw[lifeline] (0,-0.32) -- (0,-5.35);
-      \draw[lifeline] (5.1,-0.32) -- (5.1,-5.35);
-      \draw[lifeline] (10.2,-0.32) -- (10.2,-5.35);
-
-      \draw[message] (10.2,-0.80) -- node[above,font=\scriptsize]{ITEM\_CREATE} (5.1,-0.80);
-      \draw[evtmsg] (5.1,-1.35) -- node[above,font=\scriptsize,text=red!65!black]{EVT ITEM\_STARTED} (0,-1.35);
-      \draw[evtmsg] (5.1,-1.35) -- node[above,font=\scriptsize,text=red!65!black]{EVT ITEM\_STARTED} (10.2,-1.35);
-
-      \draw[message] (0,-2.05) -- node[above,font=\scriptsize]{BID 17 (amount=150000)} (5.1,-2.05);
-      \draw[evtmsg] (5.1,-2.58) -- node[above,font=\scriptsize,text=red!65!black]{EVT NEW\_BID (ends\_at)} (10.2,-2.58);
-      \draw[replymsg] (5.1,-3.05) -- node[above,font=\scriptsize]{EVT NEW\_BID + RES 17 200} (0,-3.05);
-
-      \draw[evtmsg] (5.1,-3.65) -- node[above,font=\scriptsize,text=red!65!black]{EVT TIME\_WARNING ($\le 30$ s)} (0,-3.65);
-      \draw[evtmsg] (5.1,-3.65) -- node[above,font=\scriptsize,text=red!65!black]{EVT TIME\_WARNING ($\le 30$ s)} (10.2,-3.65);
-
-      \draw[message] (10.2,-4.30) -- node[above,font=\scriptsize]{BUY\_NOW 18 (Buyer 2)} (5.1,-4.30);
-      \draw[evtmsg] (5.1,-4.85) -- node[above,font=\scriptsize,text=red!65!black]{EVT ITEM\_SOLD (final\_price)} (0,-4.85);
-      \draw[replymsg] (5.1,-4.85) -- node[above,font=\scriptsize]{EVT ITEM\_SOLD + RES 18 200} (10.2,-4.85);
-    \end{tikzpicture}%
-  }
-
-\end{frame}
-
-\begin{frame}{4.4. Protocol Surface: Commands, Events, and Status Codes}
+\begin{frame}{4.2. Protocol Surface: Commands, Events, and Status Codes}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.54\textwidth}
       \small\key{Commands (19)}
@@ -830,11 +540,78 @@ server_time=1766380200
     \texttt{404} not found \quad
     \texttt{409} conflict or wrong state \quad
     \texttt{500} server error.
-
-    \smallskip
-    Failed replies include a \texttt{msg} reason field. The shared header also
-    defines \texttt{SESSION\_ENDED}, which the main server does not emit.
   \end{block}
+
+\end{frame}
+
+\begin{frame}[fragile]{4.3. Message Types: Placing a Bid on the Wire}
+  \footnotesize
+  Commands, responses, and events share one TCP connection and arrive in order.
+
+  \vspace{0.08em}
+  \key{Command} \quad {\scriptsize\texttt{<NAME> <sequence>} --- Buyer places a 150,000 VND bid}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
+BID 17
+item_id=42
+amount=150000
+\end{lstlisting}
+
+  \key{Response} \quad {\scriptsize\texttt{RES <sequence> <code>} --- Server confirms sequence 17 to the sender}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
+RES 17 200
+\end{lstlisting}
+
+  \key{Event} \quad {\scriptsize\texttt{EVT <NAME>} --- Server pushes the price update to all room members (no seq)}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.8}{9.1}\selectfont,framesep=3pt,aboveskip=2pt,belowskip=2pt]
+EVT NEW_BID
+room_id=1
+item_id=42
+user_id=2
+amount=150000
+ends_at=1766380230
+server_time=1766380200
+\end{lstlisting}
+
+\end{frame}
+
+\begin{frame}{4.4. Message Sequence: Bidding, Warning, and Buy Now}
+  \centering
+  \resizebox{0.97\linewidth}{!}{%
+    \begin{tikzpicture}
+      \node[strongbox,minimum width=2.4cm,minimum height=0.58cm,text height=1.5ex,text depth=0.35ex] (sl) at (0,0) {Seller};
+      \node[strongbox,minimum width=2.4cm,minimum height=0.58cm,text height=1.5ex,text depth=0.35ex] (sv) at (4.5,0) {C Server};
+      \node[strongbox,minimum width=2.4cm,minimum height=0.58cm,text height=1.5ex,text depth=0.35ex] (b1) at (9.0,0) {Buyer 1};
+      \node[strongbox,minimum width=2.4cm,minimum height=0.58cm,text height=1.5ex,text depth=0.35ex] (b2) at (13.5,0) {Buyer 2};
+
+      \draw[lifeline] (0,-0.30) -- (0,-5.82);
+      \draw[lifeline] (4.5,-0.30) -- (4.5,-5.82);
+      \draw[lifeline] (9.0,-0.30) -- (9.0,-5.82);
+      \draw[lifeline] (13.5,-0.30) -- (13.5,-5.82);
+
+      % 1. Seller lists item
+      \draw[message] (0,-0.75) -- node[above,font=\scriptsize]{ITEM\_CREATE 16} (4.5,-0.75);
+      \draw[replymsg] (4.5,-1.25) -- node[above,font=\scriptsize]{EVT ITEM\_STARTED + RES 16 200} (0,-1.25);
+      \draw[evtmsg] (4.5,-1.25) -- node[above,font=\scriptsize,text=red!65!black]{EVT ITEM\_STARTED} (9.0,-1.25);
+      \draw[evtmsg] (4.5,-1.65) -- node[pos=0.75,above,font=\scriptsize,text=red!65!black]{EVT ITEM\_STARTED} (13.5,-1.65);
+
+      % 2. Buyer 1 places a bid
+      \draw[message] (9.0,-2.20) -- node[above,font=\scriptsize]{BID 17 (amount=150000)} (4.5,-2.20);
+      \draw[evtmsg] (4.5,-2.70) -- node[above,font=\scriptsize,text=red!65!black]{EVT NEW\_BID (ends\_at)} (0,-2.70);
+      \draw[replymsg] (4.5,-2.70) -- node[above,font=\scriptsize]{EVT NEW\_BID + RES 17 200} (9.0,-2.70);
+      \draw[evtmsg] (4.5,-3.10) -- node[pos=0.75,above,font=\scriptsize,text=red!65!black]{EVT NEW\_BID (ends\_at)} (13.5,-3.10);
+
+      % 3. Time warning broadcast
+      \draw[evtmsg] (4.5,-3.65) -- node[above,font=\scriptsize,text=red!65!black]{EVT TIME\_WARNING ($\le 30$ s)} (0,-3.65);
+      \draw[evtmsg] (4.5,-3.65) -- node[above,font=\scriptsize,text=red!65!black]{EVT TIME\_WARNING ($\le 30$ s)} (9.0,-3.65);
+      \draw[evtmsg] (4.5,-4.05) -- node[pos=0.75,above,font=\scriptsize,text=red!65!black]{EVT TIME\_WARNING ($\le 30$ s)} (13.5,-4.05);
+
+      % 4. Buyer 2 uses Buy Now
+      \draw[message] (13.5,-4.60) -- node[pos=0.25,above,font=\scriptsize]{BUY\_NOW 18} (4.5,-4.60);
+      \draw[evtmsg] (4.5,-5.10) -- node[above,font=\scriptsize,text=red!65!black]{EVT ITEM\_SOLD (final\_price)} (0,-5.10);
+      \draw[evtmsg] (4.5,-5.10) -- node[above,font=\scriptsize,text=red!65!black]{EVT ITEM\_SOLD (final\_price)} (9.0,-5.10);
+      \draw[replymsg] (4.5,-5.52) -- node[pos=0.75,above,font=\scriptsize]{EVT ITEM\_SOLD + RES 18 200} (13.5,-5.52);
+    \end{tikzpicture}%
+  }
 
 \end{frame}
 
@@ -997,7 +774,7 @@ server_time=1766380200
       \node[rstrong] (r1) at (0,0) {\textbf{1. Open DB}\\Init schema; close open room visits};
       \node[rbox] (r2) at (3.30,0) {\textbf{2. Check rooms}\\Close rooms past saved 120 s deadline};
       \node[rbox] (r3) at (6.60,0) {\textbf{3. Settle expired}\\Close past \texttt{ACTIVE} items (SOLD/UNSOLD)};
-      \node[rstrong] (r4) at (9.90,0) {\textbf{4. Resume live}\\Restore timers and listen on TCP :9000};
+      \node[rstrong] (r4) at (9.90,0) {\textbf{4. Resume live}\\Restore timers and listen on TCP};
       \foreach \a/\b in {r1/r2,r2/r3,r3/r4} \draw[arrow] (\a) -- (\b);
     \end{tikzpicture}%
   }
@@ -1038,80 +815,65 @@ server_time=1766380200
   \centering
   \footnotesize
   \renewcommand{\arraystretch}{1.24}
-  \begin{tabularx}{\textwidth}{@{}L{3.0cm} Y r r@{}}
+  \begin{tabularx}{\textwidth}{@{}L{3.0cm} Y r@{}}
     \toprule
-    \textbf{Member} & \textbf{Main responsibilities} & \textbf{Fixed} &
-      \textbf{Advanced (prop.)} \\
+    \textbf{Member} & \textbf{Assigned tasks} & \textbf{Points} \\
     \midrule
     \key{A:} \memberAName\newline {\scriptsize \memberAID} &
-      Server \texttt{epoll} socket I/O, activity logging, request dispatch, session sweeper, and restart/timer integration. &
-      7.75 & 2.50 \\
+      Server socket I/O (2), access control for auction rooms (1), creating auction rooms (1), joining auction rooms (2), activity logging \& server restart recovery (2), and time warning \& auction time reset (2). &
+      10 \\
     \key{B:} \memberBName\newline {\scriptsize \memberBID} &
-      SQLite schema and transactions, account/room/item/auction business rules, concurrent bid guards, and history/stats. &
-      8.00 & 2.50 \\
+      Account registration \& management (2), login \& session management (2), manage auction items (create, delete, search) (3), direct purchase / Buy Now (1), and concurrent bid handling \& private-room rules (2). &
+      10 \\
     \key{C:} \memberCName\newline {\scriptsize \memberCID} &
-      Shared length-prefixed framing and protocol, C11 client (\texttt{poll()}/heartbeat), and PySide6 desktop GUI. &
-      8.25 & not assigned \\
+      Stream handling (1), listing auction rooms (1), auction room information view (2), bidding (2), graphical user interface (3), and seller return timer (1). &
+      10 \\
     \midrule
-    \textbf{Total} & \textbf{15 fixed rubric items + proposed advanced features} &
-      \textbf{24.00} & \textbf{5.00} \\
+    \textbf{Total} &  &
+      \textbf{30} \\
     \bottomrule
   \end{tabularx}
-
-  \takeaway{\textbf{Proposed advanced split (5.00 pts):} restart recovery and seller-return timer (A: 2.50); concurrent bids and private-room rules (B: 2.50).}
 \end{frame}
 
 % ============================================================
-\section{Conclusion and Live Demonstration}
-
-\begin{frame}{7.1 Conclusion: Objectives Backed by Evidence}
-  \footnotesize
-  \renewcommand{\arraystretch}{1.24}
-  \begin{tabularx}{\textwidth}{@{}L{3.3cm} Y@{}}
-    \toprule
-    \textbf{Objective} & \textbf{Observed evidence} \\
-    \midrule
-    \key{O1--O2. Access \& queues} &
-      Private items stay hidden from non-members; only owners list or delete \texttt{PENDING} items; partial unique index guarantees one \texttt{ACTIVE} item per room. \\
-    \key{O3. Fair bidding} &
-      20 simultaneous identical bids yielded 1 acceptance and 19 conflicts; Buy Now settled immediately and advanced the queue. \\
-    \key{O4. Fault tolerance} &
-      Late bids reset to 30 s; seller absence closed the room at 120.138 s; restart recovery preserved active deadlines and settled expired items. \\
-    \key{O5. History \& safety} &
-      Both GUI windows refreshed history and totals live; 143,541 core checks and 130 business tests passed under ASan/UBSan. \\
-    \bottomrule
-  \end{tabularx}
-\end{frame}
-
-\begin{frame}{7.2. Live Demonstration: Topology and Walkthrough}
+\section{Live Demonstration}
+\begin{frame}{7. Live Demonstration: Topology and Walkthrough}
   \centering
-  \resizebox{0.96\linewidth}{!}{%
+  \resizebox{0.99\linewidth}{!}{%
     \begin{tikzpicture}[
-      dbox/.style={box,minimum width=2.65cm,minimum height=0.80cm,font=\scriptsize,inner sep=3pt}
+      dbox/.style={box,minimum width=2.75cm,minimum height=0.88cm,font=\footnotesize,inner sep=4pt}
     ]
-      \node[dbox] (w1) at (0,0) {\textbf{Window 1: Seller}\\Create room \& items};
-      \node[dbox] (w2) at (2.95,0) {\textbf{Window 2: Buyer 1}\\Bid \& test low bid};
-      \node[dbox] (w3) at (5.90,0) {\textbf{Window 3: Buyer 2}\\Buy Now \& stats};
+      \node[dbox] (w1) {\textbf{Seller}\\Room, queue \& rejoin};
+      \node[dbox,right=0.22cm of w1] (w2) {\textbf{Buyer 1}\\Bid, 30 s reset \& 409};
+      \node[dbox,right=0.22cm of w2] (w3) {\textbf{Buyer 2}\\Buy Now \& History};
       \begin{pgfonlayer}{background}
-        \node[boundary,fit=(w1)(w2)(w3),inner sep=5pt] (grp) {};
+        \node[boundary,fit=(w1)(w2)(w3),inner sep=4.5pt] (grp) {};
       \end{pgfonlayer}
-      \node[strongbox,minimum width=3.15cm,minimum height=0.92cm,font=\scriptsize] (srv) at (10.55,0)
-        {\textbf{Linux Server :9000}\\C11 + SQLite (Kiri/Docker)};
-      \draw[both] (grp.east) -- node[smalllabel,above=2pt]{3 TCP links} (srv.west);
+      \node[strongbox,minimum width=3.10cm,minimum height=0.92cm,font=\footnotesize,right=1.65cm of grp] (srv)
+        {\textbf{Linux Server}\\C11 $\cdot$ stop \& restart};
+      \node[dbox,fill=hustprimary!14,draw=hustprimary!80,minimum width=2.95cm,minimum height=0.92cm,right=1.50cm of srv] (db)
+        {\textbf{SQLite (\texttt{auction.db})}\\Bids \& deadlines};
+      \draw[both] (grp.east) --
+        node[smalllabel,above=2pt]{3 TCP links}
+        node[smalllabel,below=2pt]{reconnect} (srv.west);
+      \draw[both] (srv.east) --
+        node[smalllabel,above=2pt]{commit}
+        node[smalllabel,below=2pt]{recover} (db.west);
     \end{tikzpicture}%
   }
 
-  \vspace{0.25em}
-  \footnotesize
-  \renewcommand{\arraystretch}{1.18}
-  \begin{tabularx}{\textwidth}{@{}L{2.5cm} Y@{}}
+  \vspace{0.18em}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.16}
+  \begin{tabularx}{\textwidth}{@{}L{2.35cm} Y@{}}
     \toprule
-    \textbf{Step} & \textbf{Live demo action} \\
+    \textbf{Step} & \textbf{Live demo action and expected result} \\
     \midrule
-    \key{1. Setup} & Seller registers, logs in, creates a room, and lists an item (100k start, 500k Buy Now, 60 s). Buyers join. \\
-    \key{2. Bid \& Buy Now} & Buyer 1 bids 150k (live update in all windows) and tries 120k (rejected \texttt{409}). Buyer 2 uses Buy Now (500k) and wins. \\
-    \key{3. Seller away} & Seller queues a 180 s item and leaves. Buyers see the 120 s room countdown, place a bid, and observe rejoin canceling it (or expiry closing the room). \\
-    \key{4. Review} & Open \textbf{History} in both windows to inspect completed sales, accepted bids, money spent, and money earned. \\
+    \key{1. Setup \& queue} & Connect, register, and log in across 3 windows. Seller creates a room (auto-joins as Seller) and queues Item 1 (100k/500k, 45 s) and Item 2 (100k/500k, 180 s). Buyer 1 and Buyer 2 join. \\
+    \key{2. Bid \& Buy Now} & On Item 1, Buyer 1 bids 150k (live update in all 3 windows) and tries 120k (rejected \texttt{409}); at $< 30$ s, a valid bid resets the clock to 30 s. Buyer 2 uses \textbf{Buy Now} (500k), wins Item 1, and Item 2 starts automatically. \\
+    \key{3. Seller away} & On Item 2, Seller clicks \textbf{Leave room}. Buyers see the fixed 120 s room timer and Buyer 1 bids 150k; Seller rejoins the room to cancel the 120 s timer (if 120 s expires, the room closes and cancels unfinished items). \\
+    \key{4. Server restart} & Stop (\texttt{Ctrl+C}) and restart \texttt{auction\_server} on the same \texttt{auction.db}. Windows disconnect; all 3 users reconnect, log in, and rejoin --- Item 2 resumes at 150k with remaining time, and Seller rejoining clears the 120 s timer. \\
+    \key{5. History \& stats} & Open \textbf{History} in all 3 windows to verify filters (\texttt{all}/\texttt{bid}/\texttt{won}/\texttt{sold}), accepted bids, items won/sold, and VND spent/earned. \\
     \bottomrule
   \end{tabularx}
 \end{frame}
