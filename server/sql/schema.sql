@@ -238,7 +238,7 @@ AND EXISTS (SELECT 1 FROM rooms
             WHERE id = NEW.room_id AND owner_id = NEW.user_id AND is_open = 1)
 BEGIN
     INSERT OR IGNORE INTO room_deadlines(room_id, closes_at_ms)
-    VALUES (NEW.room_id, CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER) + 120000);
+    VALUES (NEW.room_id, CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER) + 60000);
 END;
 
 CREATE TRIGGER IF NOT EXISTS owner_returns
