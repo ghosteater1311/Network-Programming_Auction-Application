@@ -236,7 +236,7 @@ class App(QMainWindow):
         self.role_label = QLabel()
         room_bar.addWidget(self.role_label)
         room_bar.addStretch(1)
-        for text, slot in (("Kick user id...", self.kick_dialog),
+        for text, slot in (("Kick User", self.kick_dialog),
                            ("Leave room", self.leave_room)):
             button = self.buttons[text] = QPushButton(text)
             button.clicked.connect(slot)
