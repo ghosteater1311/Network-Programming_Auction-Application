@@ -51,7 +51,7 @@ class App(QMainWindow):
     def __init__(self, host="127.0.0.1", port=9000, client=None):
         super().__init__()
         self.setWindowTitle("Online Auction System")
-        self.resize(1100, 780)
+        self.resize(1200, 780)
         self.binary = str(Path(client or ROOT / "build/auction_client").resolve())
         self.conn = None
         self.connected = False
@@ -59,6 +59,7 @@ class App(QMainWindow):
         self.buttons = {}
         self.room_rows = []
         self.item_rows = []
+        self.member_rows = []
         self.usernames = {}
         self.item_bidders = {}
         self.room_id = self.owner_id = self.user_id = 0
@@ -176,8 +177,8 @@ class App(QMainWindow):
         table.setSelectionMode(QAbstractItemView.SingleSelection)
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(headers.index("Name" if "Name" in headers else "Item"),
-                                    QHeaderView.Stretch)
+        stretch = next((i for i, h in enumerate(headers) if h in ("Name", "Item", "Username")), 0)
+        header.setSectionResizeMode(stretch, QHeaderView.Stretch)
         return table
 
     # -- lobby -------------------------------------------------------------
@@ -272,11 +273,24 @@ class App(QMainWindow):
         toolbar.addWidget(self.item_filter)
         layout.addLayout(toolbar)
 
+        tables = QHBoxLayout()
+        tables.setSpacing(12)
+
         self.items_table = self._table(
             ["ID", "Name", "Status", "Start", "Current Bid", "Buy Now",
-             "Time (s)", "Current UID"])
+             "Time (s)", "Current User"])
         self.items_table.itemSelectionChanged.connect(self._controls)
-        layout.addWidget(self.items_table)
+        tables.addWidget(self.items_table, 4)
+
+        members_box = QGroupBox("Members")
+        members_box.setMinimumWidth(240)
+        members_box.setMaximumWidth(300)
+        members_layout = QVBoxLayout(members_box)
+        self.members_table = self._table(["Username", "UID", "Role"])
+        members_layout.addWidget(self.members_table)
+        tables.addWidget(members_box, 1)
+
+        layout.addLayout(tables)
 
         bid = QGroupBox("Place a bid on the selected item")
         bid_layout = QHBoxLayout(bid)
@@ -621,8 +635,7 @@ class App(QMainWindow):
         self.tabs.setTabEnabled(1, self.logged_in)
         self.tabs.setTabEnabled(2, self.logged_in)
         owner = bool(self.room_id and self.owner_id == self.user_id)
-        role = "Seller" if owner else "Buyer"
-        self.role_label.setText(f"Room ID: {self.room_id} · {role}" if self.room_id else "Join a room to bid")
+        self.role_label.setText(f"Room ID: {self.room_id}" if self.room_id else "Join a room to bid")
         for name in ("Leave room", "Refresh items"):
             self.buttons[name].setEnabled(bool(self.room_id))
         self.item_filter.setEnabled(bool(self.room_id))
@@ -644,6 +657,8 @@ class App(QMainWindow):
         self.item_bidders.clear()
         self.item_rows.clear()
         self.items_table.setRowCount(0)
+        self.member_rows.clear()
+        self.members_table.setRowCount(0)
         self.item_filter.setCurrentIndex(0)
         self.amount_edit.clear()
         self.room_info.setText("Select a room to see its details.")
@@ -676,6 +691,8 @@ class App(QMainWindow):
             self.refresh_rooms()
         elif index == 1:
             self.refresh_items()
+            if self.room_id:
+                self.refresh_room_info()
         elif index == 2:
             self.refresh_history()
             self.refresh_stats()
@@ -762,9 +779,11 @@ class App(QMainWindow):
         return self.usernames.get(uid) or f"UID: {uid}"
 
     def _bidder_text(self, item_id):
-        """Return the current highest bidder UID seen for an item, or '–' if none."""
+        """Return the current highest bidder username, or 'UID: <id>' / '–' if unknown."""
         uid = self.item_bidders.get(self._int(item_id))
-        return f"UID: {uid}" if uid else "–"
+        if not uid:
+            return "–"
+        return self.usernames.get(uid) or f"UID: {uid}"
 
     def refresh_rooms(self):
         """Request the room list from the server when logged in."""
@@ -805,6 +824,7 @@ class App(QMainWindow):
         if self.room_id:
             self.owner_id = int(fields["owner_id"])
             self._room_deadline(fields)
+            self._update_members(fields)
             self._controls()
         if fields.get("owner_username"):
             self.usernames[self._int(fields.get("owner_id"))] = fields["owner_username"]
@@ -813,6 +833,24 @@ class App(QMainWindow):
         self.room_info.setText(
             f"Room ID: {room_id} · {fields['name']} · Owner: {self._owner_text(fields['owner_id'])} · "
             f"{members} · {fields['description']}")
+
+    def _update_members(self, fields):
+        """Fill the Room tab's Members table from ROOM_INFO member fields (Seller first)."""
+        if "members_count" not in fields:
+            return
+        count = self._int(fields.get("members_count"))
+        rows = []
+        for i in range(count):
+            uid = self._int(fields.get(f"member_{i}_id"))
+            uname = fields.get(f"member_{i}_username", "")
+            if uid > 0:
+                if uname:
+                    self.usernames[uid] = uname
+                role = "Seller" if uid == self.owner_id else "Buyer"
+                rows.append({"id": str(uid), "username": uname or f"UID: {uid}", "role": role})
+        rows.sort(key=lambda r: (0 if r["role"] == "Seller" else 1, self._int(r["id"])))
+        self._fill(self.members_table, rows, lambda r: (
+            r["username"], r["id"], r["role"]), self.member_rows)
 
     def create_room_dialog(self):
         """Ask for room details (blank password = public) and send ROOM_CREATE.
@@ -856,6 +894,8 @@ class App(QMainWindow):
             bidder = self._int(fields.get("highest_bidder_id"))
             if bidder > 0:
                 self.item_bidders[self._int(fields["item_id"])] = bidder
+                if fields.get("highest_bidder_name"):
+                    self.usernames[bidder] = fields["highest_bidder_name"]
             self._active(fields["item_id"], fields["amount"], fields["ends_at"])
         role = "seller" if self.owner_id == self.user_id else "buyer"
         self._log(f"Joined Room ID: {self.room_id} as {role}.")
@@ -887,7 +927,9 @@ class App(QMainWindow):
 
     def kick_dialog(self):
         """Ask for a target user ID (owner only) and send ROOM_KICK."""
-        fields = self.ask_form("Remove member", [("target_user_id", "User ID", "", False)])
+        selected = self._selected(self.members_table, self.member_rows)
+        default_uid = selected.get("id", "") if selected.get("role") != "Seller" else ""
+        fields = self.ask_form("Remove member", [("target_user_id", "User ID", default_uid, False)])
         if fields:
             self._send("ROOM_KICK", fields)
 
@@ -908,6 +950,8 @@ class App(QMainWindow):
             bidder = self._int(r.get("highest_bidder_id"))
             if bidder > 0:
                 self.item_bidders[self._int(r["id"])] = bidder
+                if r.get("highest_bidder_name"):
+                    self.usernames[bidder] = r["highest_bidder_name"]
         self._fill(self.items_table, rows, lambda r: (
             r["id"], r["name"], r["status"], self._money(r["start_price"]),
             self._money(r["current_price"]), self._money(r["buy_now_price"]),
@@ -1037,17 +1081,23 @@ class App(QMainWindow):
                 bidder = self._int(fields.get("user_id"))
                 if bidder > 0:
                     self.item_bidders[item_id] = bidder
+                    if fields.get("username"):
+                        self.usernames[bidder] = fields["username"]
                 self._log(f"UID: {fields['user_id']} bid {price} VND on Item ID: {item}.")
             else:
                 bidder = self._int(fields.get("user_id"))
                 if bidder > 0:
                     self.item_bidders[item_id] = bidder
+                    if fields.get("username"):
+                        self.usernames[bidder] = fields["username"]
                 self._log(f"Item ID: {item} has 30 seconds or less left.")
         elif name in ("ITEM_SOLD", "ITEM_UNSOLD"):
             if name == "ITEM_SOLD":
                 bidder = self._int(fields.get("user_id"))
                 if bidder > 0:
                     self.item_bidders[item_id] = bidder
+                    if fields.get("username"):
+                        self.usernames[bidder] = fields["username"]
                 self._log(f"Item ID: {item} sold to UID: {fields['user_id']} "
                           f"for {self._money(fields['amount'])} VND.")
             else:

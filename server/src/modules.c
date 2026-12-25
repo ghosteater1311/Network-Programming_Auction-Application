@@ -86,6 +86,15 @@ static void on_auction_event(
         (long long)event->server_time
     );
 
+    if (event->user_id > 0 &&
+        (event->type == AUCTION_EVENT_NEW_BID ||
+         event->type == AUCTION_EVENT_TIME_WARNING ||
+         event->type == AUCTION_EVENT_ITEM_SOLD)) {
+        User bidder;
+        if (account_get_profile(event->user_id, &bidder) == ACCOUNT_OK)
+            wr_kv(&w, F_USERNAME, "%s", bidder.username);
+    }
+
     if (wr_end(&w) == 0) {
         evt_send_room(
             event->room_id,
@@ -168,12 +177,16 @@ static void write_active_highest_bidder(
             w, "highest_bidder_id", "%lld",
             (long long)active->highest_bidder_id
         );
+        write_owner_username(
+            w, "highest_bidder_name",
+            active->highest_bidder_id
+        );
     }
 }
 
 static void write_item_highest_bidder(
     wr_t *w,
-    const char *key,
+    int index,
     const Item *item
 )
 {
@@ -189,8 +202,53 @@ static void write_item_highest_bidder(
         bidder_id = item->winner_id;
     }
 
-    if (bidder_id > 0)
+    if (bidder_id > 0) {
+        char key[64];
+        snprintf(key, sizeof(key), "item_%d_highest_bidder_id", index);
         wr_kv(w, key, "%lld", (long long)bidder_id);
+        snprintf(key, sizeof(key), "item_%d_highest_bidder_name", index);
+        write_owner_username(w, key, bidder_id);
+    }
+}
+
+#define MODULE_MEMBER_LIST_LIMIT 64
+
+typedef struct {
+    int64_t room_id;
+    wr_t   *w;
+    int     count;
+} MemberWriteCtx;
+
+static void append_room_member(client_t *c, void *arg)
+{
+    MemberWriteCtx *ctx = arg;
+    if (ctx->count >= MODULE_MEMBER_LIST_LIMIT)
+        return;
+    if (c->user_id <= 0 || c->room_id != ctx->room_id)
+        return;
+
+    char key[64];
+    snprintf(key, sizeof(key), "member_%d_id", ctx->count);
+    wr_kv(ctx->w, key, "%lld", (long long)c->user_id);
+
+    snprintf(key, sizeof(key), "member_%d_username", ctx->count);
+    wr_kv(ctx->w, key, "%s", c->username);
+
+    ctx->count++;
+}
+
+static void write_room_members(
+    wr_t *w,
+    const client_t *viewer,
+    int64_t room_id
+)
+{
+    if (viewer == NULL || viewer->room_id != room_id || room_id <= 0)
+        return;
+
+    MemberWriteCtx ctx = { .room_id = room_id, .w = w, .count = 0 };
+    clients_foreach(append_room_member, &ctx);
+    wr_kv(w, "members_count", "%d", ctx.count);
 }
 
 static void on_auction_timer(void *arg)
@@ -915,6 +973,7 @@ static void cmd_room_info(
     );
 
     write_owner_username(&w, "owner_username", room.owner_id);
+    write_room_members(&w, c, room.id);
 
     reply_end(c, &w);
 }
@@ -1486,8 +1545,7 @@ static void write_item_summary(
         wr_kv(w, key, "%lld", (long long)active.ends_at);
     }
 
-    snprintf(key, sizeof(key), "item_%d_highest_bidder_id", index);
-    write_item_highest_bidder(w, key, item);
+    write_item_highest_bidder(w, index, item);
 }
 
 /* =============================================
