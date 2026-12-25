@@ -636,7 +636,7 @@ class App(QMainWindow):
         for name in ("Leave room", "Refresh items"):
             self.buttons[name].setEnabled(bool(self.room_id))
         self.item_filter.setEnabled(bool(self.room_id))
-        for name in ("Kick user id...", "New item"):
+        for name in ("Kick User", "New item"):
             self.buttons[name].setEnabled(owner)
         item = self._selected(self.items_table, self.item_rows)
         self.buttons["Delete item"].setEnabled(owner and item.get("status") == "PENDING")
