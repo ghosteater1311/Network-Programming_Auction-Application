@@ -282,13 +282,10 @@ class App(QMainWindow):
         self.items_table.itemSelectionChanged.connect(self._controls)
         tables.addWidget(self.items_table, 4)
 
-        members_box = QGroupBox("Members")
-        members_box.setMinimumWidth(240)
-        members_box.setMaximumWidth(300)
-        members_layout = QVBoxLayout(members_box)
         self.members_table = self._table(["Username", "UID", "Role"])
-        members_layout.addWidget(self.members_table)
-        tables.addWidget(members_box, 1)
+        self.members_table.setMinimumWidth(240)
+        self.members_table.setMaximumWidth(300)
+        tables.addWidget(self.members_table, 1)
 
         layout.addLayout(tables)
 
