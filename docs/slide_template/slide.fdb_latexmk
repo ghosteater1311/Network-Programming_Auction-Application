@@ -1,6 +1,6 @@
 # Fdb version 4
-["pdflatex"] 1797937019.28396 "/Users/ghosteater1311/Desktop/HUST/GHWorkspace/Network-Programming_Auction-Application/docs/slide_template/slide.tex" "slide.pdf" "slide" 1797937021.40348 0
-  "/Users/ghosteater1311/Desktop/HUST/GHWorkspace/Network-Programming_Auction-Application/docs/slide_template/slide.tex" 1797937019.12362 40509 64b7558e1c232a7748fb1f1261a6c8e8 ""
+["pdflatex"] 1798167919.13401 "/Users/ghosteater1311/Desktop/HUST/GHWorkspace/Network-Programming_Auction-Application/docs/slide_template/slide.tex" "slide.pdf" "slide" 1798167921.01345 0
+  "/Users/ghosteater1311/Desktop/HUST/GHWorkspace/Network-Programming_Auction-Application/docs/slide_template/slide.tex" 1798167916.58556 38451 db062f8dfb2e9fe7dd250cb9e4cc4e68 ""
   "/usr/local/texlive/2026/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc" 1254269338 2375 baa924870cfb487815765f9094cf3728 ""
   "/usr/local/texlive/2026/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc" 1202520719 2405 5dcf2c1b967ee25cc46c58cd52244aed ""
   "/usr/local/texlive/2026/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc" 1202520719 2840 216e6e45ad352e2456e1149f28885bee ""
@@ -250,12 +250,12 @@
   "beamerthemeHUST.sty" 1791852819.89702 6599 1cc2d65758c4256673cbc1bb309108ef ""
   "images/hust-blue-169-content-logo.png" 1791826700 7660 31479d77cc04ed101d54ca730918a311 ""
   "images/hust-blue-169-title.png" 1791826700 150949 932e61625d2d894763316f771bf99336 ""
-  "slide.aux" 1797937021.27435 6410 b9ff9ad7cdab9fec0b9a6342f261fd6f "pdflatex"
-  "slide.nav" 1797937021.27554 3105 3717876d526120e131babd58181b5549 "pdflatex"
-  "slide.out" 1797937021.27535 1139 5a37687d1260ae8f5295c2a17a033e9f "pdflatex"
-  "slide.tex" 1797937019.12362 40509 64b7558e1c232a7748fb1f1261a6c8e8 ""
-  "slide.toc" 1797937021.27557 416 a9249c01b2823916c249e30e1da74eb2 "pdflatex"
-  "slide.vrb" 1797937020.81388 1031 9f76dfbb3f22a3649236fd1deba21a94 "pdflatex"
+  "slide.aux" 1798167920.89088 5867 4ca77deb58bf6e06523240b8b8770e03 "pdflatex"
+  "slide.nav" 1798167920.89217 2821 bd4aa9c4b4ff48882f1fe13d7b3df5bd "pdflatex"
+  "slide.out" 1798167920.89198 937 f7dd487785cce80eda44881da2a79146 "pdflatex"
+  "slide.tex" 1798167916.58556 38451 db062f8dfb2e9fe7dd250cb9e4cc4e68 ""
+  "slide.toc" 1798167920.89219 350 8b8d244a397851f8f0397d5aec6bbfa6 "pdflatex"
+  "slide.vrb" 1798167920.41786 1031 7de94f6c5ee85c72ffa06bfdb4b9dc14 "pdflatex"
   (generated)
   "slide.aux"
   "slide.log"

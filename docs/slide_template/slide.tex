@@ -331,53 +331,7 @@
   \end{columns}
 \end{frame}
 
-% ============================================================
-\section{Client and Server Architecture}
-
-\begin{frame}{3.1. System Architecture}
-  \centering
-  \resizebox{0.86\linewidth}{!}{%
-    \begin{tikzpicture}[
-      comp/.style={draw=hustprimary!65,fill=hustprimary!5,rounded corners=3pt,
-        align=center,inner sep=4pt,font=\footnotesize},
-      group/.style={draw=hustprimary!45,dashed,rounded corners=5pt},
-      head/.style={font=\small\bfseries,text=hustprimary},
-      link/.style={{Latex[length=1.8mm]}-{Latex[length=1.8mm]},
-        semithick,draw=hustprimary!75},
-      note/.style={font=\scriptsize,align=center,fill=white,inner sep=1.5pt}
-    ]
-      \draw[group] (0,0) rectangle (4.55,4.35);
-      \node[head] at (2.275,4.68) {Client (PySide6 + C11)};
-      \draw[group] (6.15,0) rectangle (13.35,4.35);
-      \node[head] at (9.75,4.68) {Server (C11 + SQLite3 + OpenSSL)};
-
-      \node[comp,minimum width=3.55cm,minimum height=0.92cm] (gui)
-        at (2.275,3.48)
-        {\textbf{GUI process (PySide6)}};
-      \node[comp,minimum width=3.55cm,minimum height=0.98cm] (core)
-        at (2.275,1.22)
-        {\textbf{C client process}\\protocol, TCP socket,\\ \texttt{poll()}, heartbeat};
-      \draw[link] (gui.south) -- node[note,right=2pt]{local pipes} (core.north);
-
-      \node[comp,minimum width=6.45cm,minimum height=0.84cm] (net)
-        at (9.75,1.22)
-        {\textbf{Server core}\\\texttt{epoll} loop, dispatcher, sessions, min-heap timers};
-      \node[comp,minimum width=6.45cm,minimum height=0.84cm] (logic)
-        at (9.75,2.48)
-        {\textbf{Business logic}\\accounts, rooms, items, auctions, history};
-      \node[comp,minimum width=6.45cm,minimum height=0.84cm,
-            fill=hustprimary!12] (data)
-        at (9.75,3.74)
-        {\textbf{Data layer (SQLite3)}\\prepared queries, transactions, triggers};
-
-      \draw[link] (core.east) -- node[note,above=2pt]{} (net.west);
-      \draw[link] (net.north) -- (logic.south);
-      \draw[link] (logic.north) -- (data.south);
-    \end{tikzpicture}%
-  }
-\end{frame}
-
-\begin{frame}{3.2. Data Model (ERD)}
+\begin{frame}{2.3. Data Model (ERD)}
   \centering
   \resizebox{0.73\linewidth}{!}{%
     \begin{tikzpicture}[
@@ -440,7 +394,7 @@
 % ============================================================
 \section{Application-Layer Protocol}
 
-\begin{frame}{4.1. Application Protocol: Framing the TCP Byte Stream}
+\begin{frame}{3.1. Application Protocol: Framing the TCP Byte Stream}
   \small
   TCP delivers an ordered byte stream, so one \texttt{recv()} may hold part of
   a frame or multiple frames. Every message starts with a \textbf{4-byte
@@ -487,7 +441,7 @@
 
 \end{frame}
 
-\begin{frame}{4.2. Protocol Surface: Commands, Events, and Status Codes}
+\begin{frame}{3.2. Protocol Surface: Commands, Events, and Status Codes}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.54\textwidth}
       \small\key{Commands (19)}
@@ -544,7 +498,7 @@
 
 \end{frame}
 
-\begin{frame}[fragile]{4.3. Message Types: Placing a Bid on the Wire}
+\begin{frame}[fragile]{3.3. Message Types: Placing a Bid on the Wire}
   \footnotesize
   Commands, responses, and events share one TCP connection and arrive in order.
 
@@ -574,7 +528,7 @@ server_time=1766380200
 
 \end{frame}
 
-\begin{frame}{4.4. Message Sequence: Bidding, Warning, and Buy Now}
+\begin{frame}{3.4. Message Sequence: Bidding, Warning, and Buy Now}
   \centering
   \resizebox{0.97\linewidth}{!}{%
     \begin{tikzpicture}
@@ -618,7 +572,7 @@ server_time=1766380200
 % ============================================================
 \section{Implementation}
 
-\begin{frame}{5.1. Request Processing: Parsing, Guards, and Dispatch}
+\begin{frame}{4.1. Request Processing: Parsing, Guards, and Dispatch}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.52\textwidth}
       \centering
@@ -673,7 +627,7 @@ server_time=1766380200
   \end{columns}
 \end{frame}
 
-\begin{frame}{5.2. Consistency: Guarded Transactions and Concurrent Bids}
+\begin{frame}{4.2. Consistency: Guarded Transactions and Concurrent Bids}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.53\textwidth}
       \centering
@@ -718,7 +672,7 @@ server_time=1766380200
 
 \end{frame}
 
-\begin{frame}{5.3. Deadlines and Timers: Sniping Reset vs. Seller Absence}
+\begin{frame}{4.3. Deadlines and Timers: Sniping Reset vs. Seller Absence}
   \centering
   \resizebox{0.95\linewidth}{!}{%
     \begin{tikzpicture}
@@ -764,7 +718,7 @@ server_time=1766380200
 
 \end{frame}
 
-\begin{frame}{5.4. Recovery and Shutdown: Surviving Server Restarts}
+\begin{frame}{4.4. Recovery and Shutdown: Surviving Server Restarts}
   \centering
   \resizebox{0.98\linewidth}{!}{%
     \begin{tikzpicture}[
@@ -811,7 +765,7 @@ server_time=1766380200
 % ============================================================
 \section{Task Allocation}
 
-\begin{frame}{6. Task Allocation: Features and Estimated Points}
+\begin{frame}{5. Task Allocation: Features and Estimated Points}
   \centering
   \footnotesize
   \renewcommand{\arraystretch}{1.24}
@@ -837,7 +791,7 @@ server_time=1766380200
 
 % ============================================================
 \section{Live Demonstration}
-\begin{frame}{7. Live Demonstration: Topology and Walkthrough}
+\begin{frame}{6. Live Demonstration: Topology and Walkthrough}
   \centering
   \resizebox{0.99\linewidth}{!}{%
     \begin{tikzpicture}[

@@ -1,4 +1,4 @@
-\frametitle{4.3. Message Types: Placing a Bid on the Wire}
+\frametitle{3.3. Message Types: Placing a Bid on the Wire}
 \footnotesize
   Commands, responses, and events share one TCP connection and arrive in order.
 
