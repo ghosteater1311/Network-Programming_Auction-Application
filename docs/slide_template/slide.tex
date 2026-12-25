@@ -197,7 +197,7 @@
       A valid bid with under 30 s left resets the item deadline to now + 30 s. \\
     \key{Seller disconnects} &
       Buyers wait indefinitely in an abandoned room, or completed sales disappear. &
-      A fixed 120 s seller-return timer starts; completed sales remain in history. \\
+      A fixed 60 s seller-return timer starts; completed sales remain in history. \\
     \bottomrule
   \end{tabularx}
 \end{frame}
@@ -281,7 +281,7 @@
         \begin{itemize}
           \item Queue order: \texttt{(scheduled\_start, created\_at, id)}.
           \item Min bid: \texttt{current\_price + 10,000 VND}.
-          \item Seller absent $\Rightarrow$ fixed 120 s room timer; sold items stay.
+          \item Seller absent $\Rightarrow$ fixed 60 s room timer; sold items stay.
         \end{itemize}
       \end{block}
     \end{column}
@@ -293,26 +293,26 @@
     \begin{column}{0.32\textwidth}
       \begin{block}{Lobby}
         \footnotesize
-        \textbf{Account:} Register, Log in, Change password, Log out.
+        \textbf{Account:} Register, Log in, Change password, Log out, and UID display.
 
         \smallskip
-        \textbf{Rooms:} ID, name, owner, member count, private flag, and room details.
+        \textbf{Rooms:} ID, name, owner username, member count, private flag, and details.
 
         \smallskip
-        \textbf{Actions:} Refresh, Create, Join, Leave; Kick user (owner only).
+        \textbf{Actions:} Refresh, Create room, and Join selected.
       \end{block}
     \end{column}
 
     \begin{column}{0.32\textwidth}
-      \begin{block}{Auction}
+      \begin{block}{Room}
         \footnotesize
-        \textbf{Active:} name, current price, item countdown, and seller-away countdown.
+        \textbf{Live view:} Room ID, active Item ID, price, item \& 60 s seller-away timers, and live Members table (Username, UID, Role).
 
         \smallskip
-        \textbf{Queue:} status filter, keyword/time search, active item first.
+        \textbf{Queue:} status filter, search, Current Bid, Time (s), and Current User.
 
         \smallskip
-        \textbf{Actions:} Seller adds/deletes waiting items; buyer submits Bid or Buy Now.
+        \textbf{Actions:} Leave room, Kick User (owner), add/delete items, Bid or Buy Now.
       \end{block}
     \end{column}
 
@@ -524,6 +524,7 @@ user_id=2
 amount=150000
 ends_at=1766380230
 server_time=1766380200
+username=buyer1
 \end{lstlisting}
 
 \end{frame}
@@ -681,7 +682,7 @@ server_time=1766380200
         0.8/0 s/Item starts,
         4.4/30 s left/\texttt{TIME\_WARNING},
         7.9/Late bid/Item $\rightarrow$ now + 30 s,
-        11.5/120 s away/Room closes (fixed)
+        11.5/60 s away/Room closes (fixed)
       }{
         \draw[thick,draw=hustprimary] (\x,-0.14) -- (\x,0.14);
         \node[above=4pt,font=\footnotesize\bfseries,text=hustprimary] at (\x,0.08) {\tlabel};
@@ -699,7 +700,7 @@ server_time=1766380200
         \begin{itemize}
           \item \textbf{100 ms tick:} sends \texttt{TIME\_WARNING} once at $\le 30$ s, settles expired items as \texttt{SOLD}/\texttt{UNSOLD}, and starts the next item.
           \item \textbf{Late bid reset:} extends item deadline to now + 30 s and re-arms the warning.
-          \item \textbf{120 s seller timer:} DB trigger starts on owner leave; return cancels it. Late bids never extend the 120 s room deadline.
+          \item \textbf{60 s seller timer:} DB trigger starts on owner leave; return cancels it. Late bids never extend the 60 s room deadline.
         \end{itemize}
       \end{block}
     \end{column}
@@ -726,7 +727,7 @@ server_time=1766380200
       rstrong/.style={strongbox,text width=2.75cm,minimum height=1.10cm,font=\scriptsize,inner sep=3pt}
     ]
       \node[rstrong] (r1) at (0,0) {\textbf{1. Open DB}\\Init schema; close open room visits};
-      \node[rbox] (r2) at (3.30,0) {\textbf{2. Check rooms}\\Close rooms past saved 120 s deadline};
+      \node[rbox] (r2) at (3.30,0) {\textbf{2. Check rooms}\\Close rooms past saved 60 s deadline};
       \node[rbox] (r3) at (6.60,0) {\textbf{3. Settle expired}\\Close past \texttt{ACTIVE} items (SOLD/UNSOLD)};
       \node[rstrong] (r4) at (9.90,0) {\textbf{4. Resume live}\\Restore timers and listen on TCP};
       \foreach \a/\b in {r1/r2,r2/r3,r3/r4} \draw[arrow] (\a) -- (\b);
@@ -825,8 +826,8 @@ server_time=1766380200
     \midrule
     \key{1. Setup \& queue} & Connect, register, and log in across 3 windows. Seller creates a room (auto-joins as Seller) and queues Item 1 (100k/500k, 45 s) and Item 2 (100k/500k, 180 s). Buyer 1 and Buyer 2 join. \\
     \key{2. Bid \& Buy Now} & On Item 1, Buyer 1 bids 150k (live update in all 3 windows) and tries 120k (rejected \texttt{409}); at $< 30$ s, a valid bid resets the clock to 30 s. Buyer 2 uses \textbf{Buy Now} (500k), wins Item 1, and Item 2 starts automatically. \\
-    \key{3. Seller away} & On Item 2, Seller clicks \textbf{Leave room}. Buyers see the fixed 120 s room timer and Buyer 1 bids 150k; Seller rejoins the room to cancel the 120 s timer (if 120 s expires, the room closes and cancels unfinished items). \\
-    \key{4. Server restart} & Stop (\texttt{Ctrl+C}) and restart \texttt{auction\_server} on the same \texttt{auction.db}. Windows disconnect; all 3 users reconnect, log in, and rejoin --- Item 2 resumes at 150k with remaining time, and Seller rejoining clears the 120 s timer. \\
+    \key{3. Seller away} & On Item 2, Seller clicks \textbf{Leave room}. Buyers see the fixed 60~s room timer and Buyer 1 bids 150k; Seller rejoins the room to cancel the 60~s timer (if 60~s expires, the room closes and cancels unfinished items). \\
+    \key{4. Server restart} & Stop (\texttt{Ctrl+C}) and restart \texttt{auction\_server} on the same \texttt{auction.db}. Windows disconnect; all 3 users reconnect, log in, and rejoin --- Item 2 resumes at 150k with remaining time, and Seller rejoining clears the 60~s timer. \\
     \key{5. History \& stats} & Open \textbf{History} in all 3 windows to verify filters (\texttt{all}/\texttt{bid}/\texttt{won}/\texttt{sold}), accepted bids, items won/sold, and VND spent/earned. \\
     \bottomrule
   \end{tabularx}
