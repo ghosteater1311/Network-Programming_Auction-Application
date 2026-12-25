@@ -8,34 +8,52 @@
 make BUILD=build-linux all
 ```
 
-### 1b. Start Tailscale in Codespaces (no `sudo` needed)
+### 1b. First-time Tailscale setup (run ONCE — creates only ONE machine)
 
-Download the latest Linux `amd64` Tailscale static binaries and run `tailscaled` in userspace networking mode. In this mode, Tailscale automatically forwards incoming TCP traffic on `<TAILSCALE_IP>:9000` to `127.0.0.1:9000`.
+Store the Tailscale binaries and `tailscaled.state` in `/workspaces/.tailscale` (outside the git repo, on the persistent Codespaces disk — **not** in `/tmp`). Keeping `tailscaled.state` ensures Tailscale always reuses the **same machine and IP** instead of creating a new machine after restarts.
 
 ```sh
-mkdir -p /tmp/tailscale /tmp/ts-state
+mkdir -p /workspaces/.tailscale
+chmod 700 /workspaces/.tailscale
+
 ts_pkg=$(curl -fsSL "https://pkgs.tailscale.com/stable/?mode=json" | python3 -c "import json,sys; print(json.load(sys.stdin)['Tarballs']['amd64'])")
 curl -fsSL -o /tmp/tailscale.tgz "https://pkgs.tailscale.com/stable/$ts_pkg"
-tar -xzf /tmp/tailscale.tgz -C /tmp/tailscale --strip-components=1
+tar -xzf /tmp/tailscale.tgz -C /workspaces/.tailscale --strip-components=1
+rm -f /tmp/tailscale.tgz
 
-/tmp/tailscale/tailscaled \
+/workspaces/.tailscale/tailscaled \
   --tun=userspace-networking \
-  --state=/tmp/ts-state/tailscaled.state \
-  --socket=/tmp/ts-state/tailscaled.sock > /tmp/ts-state/tailscaled.log 2>&1 &
+  --state=/workspaces/.tailscale/tailscaled.state \
+  --socket=/tmp/tailscaled.sock > /tmp/tailscaled.log 2>&1 &
 ```
 
-Log in with the **same Tailscale account** used on your MacBook, then print the Codespace Tailscale IP:
+Log in **once** with the **same Tailscale account** used on your MacBook, then print the fixed Tailscale IP:
 
 ```sh
-/tmp/tailscale/tailscale --socket=/tmp/ts-state/tailscaled.sock up --hostname=auction-codespace
-/tmp/tailscale/tailscale --socket=/tmp/ts-state/tailscaled.sock ip -4
+/workspaces/.tailscale/tailscale --socket=/tmp/tailscaled.sock up --hostname=auction-codespace
+/workspaces/.tailscale/tailscale --socket=/tmp/tailscaled.sock ip -4
 ```
 
 Open the printed `https://login.tailscale.com/...` URL in your browser to approve the device. Note the `100.x.y.z` IP printed by `ip -4` — this is `<SERVER_IP>` in the steps below.
 
-*(If you run both server and clients on the same Linux machine instead of Codespaces, skip step 1b and use `127.0.0.1` as `<SERVER_IP>`.)*
+*(Tip: If you already have extra old `auction-codespace` entries from earlier runs, delete them once in the Tailscale Admin Console at https://login.tailscale.com/admin/machines.)*
 
-### 1c. Start the auction server
+### 1c. After a Codespace restart (reuses the SAME machine — do NOT run `tailscale up` again)
+
+When the Codespace restarts, `/workspaces/.tailscale/tailscaled.state` is still saved. Just start `tailscaled` again — it automatically reconnects as the **exact same machine and IP** without creating a new one:
+
+```sh
+pgrep -x tailscaled >/dev/null || /workspaces/.tailscale/tailscaled \
+  --tun=userspace-networking \
+  --state=/workspaces/.tailscale/tailscaled.state \
+  --socket=/tmp/tailscaled.sock > /tmp/tailscaled.log 2>&1 &
+
+/workspaces/.tailscale/tailscale --socket=/tmp/tailscaled.sock ip -4
+```
+
+*(If you run both server and clients on the same Linux machine instead of Codespaces, skip Tailscale and use `127.0.0.1` as `<SERVER_IP>`.)*
+
+### 1d. Start the auction server
 
 The server listens on `0.0.0.0:9000` by default. Using `--login-deadline-ms 180000` gives you three minutes to sign in during a demo (the default is 30 seconds).
 
