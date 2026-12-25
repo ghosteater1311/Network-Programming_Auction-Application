@@ -911,7 +911,7 @@ class App(QMainWindow):
         """Build the leave message (mentioning the 2-minute rejoin window if present)."""
         message = f"Left Room ID: {self.room_id}."
         if "closes_at_ms" in fields:
-            message += " Rejoin within 2 minutes to keep your room open."
+            message += " Rejoin within 1 minutes to keep your room open."
         self._left(message)
 
     def _left(self, message):
