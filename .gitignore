@@ -46,3 +46,4 @@ venv/
 *.log
 docs/client/*
 CLAUDE.md
+docs/code.md

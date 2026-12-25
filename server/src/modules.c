@@ -141,6 +141,58 @@ static void write_room_deadline(wr_t *w, const Room *room)
     }
 }
 
+/* =============================================
+ * ADDITIVE UI DISPLAY FIELDS (isolated helpers)
+ * Keep existing reply fields untouched so these
+ * extra fields can be removed cleanly if needed.
+ * ============================================= */
+
+static void write_owner_username(
+    wr_t *w,
+    const char *key,
+    int64_t owner_id
+)
+{
+    User owner;
+    if (owner_id > 0 && account_get_profile(owner_id, &owner) == ACCOUNT_OK)
+        wr_kv(w, key, "%s", owner.username);
+}
+
+static void write_active_highest_bidder(
+    wr_t *w,
+    const ActiveAuction *active
+)
+{
+    if (active != NULL && active->highest_bidder_id > 0) {
+        wr_kv(
+            w, "highest_bidder_id", "%lld",
+            (long long)active->highest_bidder_id
+        );
+    }
+}
+
+static void write_item_highest_bidder(
+    wr_t *w,
+    const char *key,
+    const Item *item
+)
+{
+    int64_t bidder_id = 0;
+
+    if (item->status == ITEM_ACTIVE) {
+        ActiveAuction active;
+        if (auction_get_active(item->room_id, &active) == AUCTION_OK &&
+            active.item_id == item->id) {
+            bidder_id = active.highest_bidder_id;
+        }
+    } else if (item->status == ITEM_SOLD) {
+        bidder_id = item->winner_id;
+    }
+
+    if (bidder_id > 0)
+        wr_kv(w, key, "%lld", (long long)bidder_id);
+}
+
 static void on_auction_timer(void *arg)
 {
     (void)arg;
@@ -779,6 +831,12 @@ static void cmd_room_list(
             &w, key, "%d",
             rooms[i].member_count
         );
+
+        snprintf(
+            key, sizeof(key),
+            "room_%d_owner_username", i
+        );
+        write_owner_username(&w, key, rooms[i].owner_id);
     }
 
     reply_end(c, &w);
@@ -856,6 +914,8 @@ static void cmd_room_info(
         (long long)room.created_at
     );
 
+    write_owner_username(&w, "owner_username", room.owner_id);
+
     reply_end(c, &w);
 }
 
@@ -915,6 +975,7 @@ static void cmd_room_join(
         wr_kv(&w, F_AMOUNT, "%lld", (long long)active.current_price);
         wr_kv(&w, F_ENDS_AT, "%lld", (long long)active.ends_at);
         wr_kv(&w, F_SERVER_TIME, "%lld", (long long)time(NULL));
+        write_active_highest_bidder(&w, &active);
     }
 
     wr_kv(
@@ -1424,6 +1485,9 @@ static void write_item_summary(
         snprintf(key, sizeof(key), "item_%d_ends_at", index);
         wr_kv(w, key, "%lld", (long long)active.ends_at);
     }
+
+    snprintf(key, sizeof(key), "item_%d_highest_bidder_id", index);
+    write_item_highest_bidder(w, key, item);
 }
 
 /* =============================================
