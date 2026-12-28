@@ -16,13 +16,7 @@ build/
 build-san/
 build-mac/
 build-macos/
-build-linux/
-
-# Database files
-*.db
-*.db-journal
-*.db-wal
-*.db-shm
+build-linux/x
 
 # Test executables
 /test_db
