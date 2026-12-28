@@ -58,8 +58,7 @@ pgrep -x tailscaled >/dev/null || /workspaces/.tailscale/tailscaled \
 The server listens on `0.0.0.0:9000` by default. Using `--login-deadline-ms 180000` gives you three minutes to sign in during a demo (the default is 30 seconds).
 
 ```sh
-demo_dir=$(mktemp -d)
-./build-linux/auction_server --port 9000 --db "$demo_dir/auction.db" --login-deadline-ms 180000
+./build-linux/auction_server --port 9000 --db "/Users/ghosteater1311/Desktop/HUST/GHWorkspace/Network-Programming_Auction-Application/database" --login-deadline-ms 180000
 ```
 
 Note: Because Tailscale userspace networking forwards traffic locally, the server log will show `peer=127.0.0.1:...` for clients connecting through Tailscale.

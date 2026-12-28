@@ -573,62 +573,7 @@ username=buyer1
 % ============================================================
 \section{Implementation}
 
-\begin{frame}{4.1. Request Processing: Parsing, Guards, and Dispatch}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.52\textwidth}
-      \centering
-      \resizebox{0.98\linewidth}{!}{%
-        \begin{tikzpicture}[
-          flowBox/.style={box,text width=3.30cm,minimum height=0.56cm,
-            inner sep=3pt,font=\footnotesize},
-          branchBox/.style={warnbox,text width=2.30cm,minimum height=0.50cm,
-            inner sep=2pt,font=\scriptsize},
-          flowArrow/.style={arrow},
-          branchArrow/.style={-{Latex[length=1.7mm]},thin,draw=red!45!black},
-          edgeLabel/.style={font=\scriptsize,inner sep=1.5pt,fill=white}
-        ]
-          \node[flowBox] (frame) at (0,0) {Complete frame in input buffer};
-          \node[flowBox] (parse) at (0,-0.98) {Parse header and fields};
-          \node[flowBox] (known) at (0,-1.96) {Known command?};
-          \node[flowBox] (guard) at (0,-2.94) {Login and room flags passed?};
-          \node[flowBox] (handler) at (0,-3.92) {Call the command handler};
-          \node[flowBox] (reply) at (0,-4.90) {Queue exactly one reply};
-
-          \node[branchBox] (bparse) at (4.35,-0.98)
-            {400 if seq readable;\\else close link};
-          \node[branchBox] (bknown) at (4.35,-1.96)
-            {400 \texttt{unknown\_command}};
-          \node[branchBox] (bguard) at (4.35,-2.94)
-            {401 \texttt{login\_required}\\409 \texttt{not\_in\_room}};
-          \node[branchBox] (bhandler) at (4.35,-3.92)
-            {500 \texttt{internal\_error}};
-
-          \foreach \a/\b in {frame/parse,parse/known,known/guard,guard/handler,handler/reply}
-            \draw[flowArrow] (\a) -- (\b);
-          \draw[branchArrow] (parse.east) -- node[edgeLabel,above]{bad} (bparse.west);
-          \draw[branchArrow] (known.east) -- node[edgeLabel,above]{no} (bknown.west);
-          \draw[branchArrow] (guard.east) -- node[edgeLabel,above]{no} (bguard.west);
-          \draw[branchArrow] (handler.east) -- node[edgeLabel,above]{no reply} (bhandler.west);
-        \end{tikzpicture}%
-      }
-    \end{column}
-
-    \begin{column}{0.46\textwidth}
-      \begin{block}{Routing, replies, and logs}
-        \footnotesize
-        \begin{itemize}
-          \item \textbf{Auth guard:} \texttt{PING}, \texttt{REGISTER}, and \texttt{LOGIN} work before sign-in; all others require a session (\texttt{401}).
-          \item \textbf{Room guard:} \texttt{ROOM\_LEAVE}, \texttt{ROOM\_KICK}, \texttt{ITEM\_CREATE}, \texttt{BID}, and \texttt{BUY\_NOW} require an active room (\texttt{409}).
-          \item \textbf{Errors:} malformed command with readable seq gets \texttt{400}; bad frame closes the socket.
-          \item \textbf{Reply \& events:} handlers reply once (fallback \texttt{500}); events queue on commit and may precede the reply.
-          \item \textbf{Audit log:} records client, user, command, seq, code, and duration ($> 50$ ms adds warning).
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-\begin{frame}{4.2. Consistency: Guarded Transactions and Concurrent Bids}
+\begin{frame}{4.1. Consistency: Guarded Transactions and Concurrent Bids}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.53\textwidth}
       \centering
@@ -673,7 +618,7 @@ username=buyer1
 
 \end{frame}
 
-\begin{frame}{4.3. Deadlines and Timers: Sniping Reset vs. Seller Absence}
+\begin{frame}{4.2. Deadlines and Timers: Sniping Reset vs. Seller Absence}
   \centering
   \resizebox{0.95\linewidth}{!}{%
     \begin{tikzpicture}
@@ -693,9 +638,7 @@ username=buyer1
   }
 
   \vspace{0.25em}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{Auction and seller-away timers}
+  \begin{block}{Auction and seller-away timers}
         \footnotesize
         \begin{itemize}
           \item \textbf{100 ms tick:} sends \texttt{TIME\_WARNING} once at $\le 30$ s, settles expired items as \texttt{SOLD}/\texttt{UNSOLD}, and starts the next item.
@@ -703,23 +646,10 @@ username=buyer1
           \item \textbf{60 s seller timer:} DB trigger starts on owner leave; return cancels it. Late bids never extend the 60 s room deadline.
         \end{itemize}
       \end{block}
-    \end{column}
-
-    \begin{column}{0.49\textwidth}
-      \begin{block}{Sessions and min-heap engine}
-        \footnotesize
-        \begin{itemize}
-          \item \textbf{5 s sweep:} closes unauthenticated links after 30 s and silent links after 45 s; any valid frame resets idle time.
-          \item \textbf{\texttt{LOGOUT}:} clears session on the same TCP link and restarts the 30 s login deadline.
-          \item \textbf{Clocks:} min-heap uses monotonic time for timeouts; epoch seconds fill visible deadlines.
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
 
 \end{frame}
 
-\begin{frame}{4.4. Recovery and Shutdown: Surviving Server Restarts}
+\begin{frame}{4.3. Recovery and Shutdown: Surviving Server Restarts}
   \centering
   \resizebox{0.98\linewidth}{!}{%
     \begin{tikzpicture}[

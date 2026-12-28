@@ -2,5 +2,5 @@
 \beamer@sectionintoc {2}{Requirements and Product Design}{5}{0}{2}
 \beamer@sectionintoc {3}{Application-Layer Protocol}{8}{0}{3}
 \beamer@sectionintoc {4}{Implementation}{12}{0}{4}
-\beamer@sectionintoc {5}{Task Allocation}{16}{0}{5}
-\beamer@sectionintoc {6}{Live Demonstration}{17}{0}{6}
+\beamer@sectionintoc {5}{Task Allocation}{15}{0}{5}
+\beamer@sectionintoc {6}{Live Demonstration}{16}{0}{6}
